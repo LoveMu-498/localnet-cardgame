@@ -1,0 +1,24 @@
+# Python cache
+__pycache__/
+*.py[cod]
+
+# Virtual environments
+.venv/
+.venv-*/
+venv/
+env/
+
+# Python tooling caches
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Editor / local workspace files
+.idea/
+.cursor/
+.vscode/
+*.swp
+*.swo
+
+# macOS
+.DS_Store
