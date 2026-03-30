@@ -1,0 +1,2696 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>叽哩吧啦 · 扑克游戏</title>
+    <!-- Bootstrap 5 核心CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <!-- Font Awesome 6 -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <!-- jQuery -->
+    <script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+    <!-- Bootstrap JS -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <!-- Socket.IO -->
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+
+    <style>
+        /* ========== 全局风格 ========== */
+        body {
+            background: linear-gradient(145deg, #1e3c2c 0%, #2a5a3a 100%);
+            font-family: 'Segoe UI', Roboto, system-ui, sans-serif;
+            min-height: 100vh;
+        }
+        /* 视图切换容器 */
+        .view {
+            display: none;
+        }
+        .view.active {
+            display: block;
+        }
+        /* 卡片通用样式 */
+        .lobby-card, .room-card-custom, .room-container {
+            background: rgba(0,0,0,0.55);
+            backdrop-filter: blur(6px);
+            border: 1px solid rgba(255,215,0,0.3);
+            border-radius: 24px;
+            box-shadow: 0 15px 30px rgba(0,0,0,0.4);
+            color: #f0f0f0;
+        }
+        .lobby-card .card-header, .room-card-custom .card-header, .room-header {
+            background: #2c3e3c;
+            color: #ffd966;
+            border-bottom: 2px solid #c9a45b;
+            font-weight: bold;
+            border-radius: 24px 24px 0 0 !important;
+        }
+        /* 房间列表项样式 */
+        .room-item {
+            background: rgba(30,40,35,0.7);
+            border-left: 5px solid #f5b342;
+            transition: all 0.2s;
+            border-radius: 16px;
+            margin-bottom: 12px;
+            padding: 12px 16px;
+        }
+        .room-item:hover {
+            transform: translateX(6px);
+            background: rgba(50,70,55,0.9);
+            box-shadow: 0 5px 12px rgba(0,0,0,0.3);
+        }
+        .game-btn {
+            padding: 8px 24px;
+            font-weight: 600;
+            border-radius: 50px;
+            box-shadow: 0 5px 0 #0b4b3a;
+            transition: all 0.1s ease;
+            border: none;
+        }
+        .game-btn:active {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 #0b4b3a;
+        }
+        .btn-primary-custom {
+            background: #f5b342;
+            color: #1e3c2c;
+        }
+        .btn-outline-gold {
+            border: 1px solid #f5b342;
+            color: #f5b342;
+            background: transparent;
+        }
+        .btn-outline-gold:hover {
+            background: #f5b342;
+            color: #1e3c2c;
+        }
+        /* 系统消息滚动区 */
+        .sys-scroll {
+            height: 280px;
+            max-height: 280px;
+            overflow-y: auto;
+            padding-right: 5px;
+        }
+        .sys-scroll::-webkit-scrollbar {
+            width: 4px;
+        }
+        .sys-scroll::-webkit-scrollbar-thumb {
+            background: #f5b342;
+            border-radius: 10px;
+        }
+        .message-item {
+            border-bottom: 1px dashed #4a5b56;
+            padding: 6px 0;
+            font-size: 0.85rem;
+        }
+        .navbar-dark {
+            background-color: #0f2b21 !important;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+        .text-gold {
+            color: #ffc107;
+        }
+        .btn-refresh {
+            background: #2c5e48;
+            border: none;
+            color: #ffd966;
+        }
+        /* 房间内玩家卡片 */
+        .player-card {
+            background: rgba(30,40,35,0.7);
+            border-radius: 20px;
+            padding: 12px;
+            transition: all 0.2s;
+            border: 1px solid rgba(255,215,0,0.2);
+        }
+        .player-card.ready {
+            border-left: 6px solid #2ecc71;
+            background: rgba(46,204,113,0.1);
+        }
+        .player-card.not-ready {
+            border-left: 6px solid #e67e22;
+        }
+        .player-card.is-offline {
+            border-left-color: #7f8c8d;
+            background: rgba(127, 140, 141, 0.12);
+            opacity: 0.88;
+        }
+        .ready-badge {
+            font-size: 0.8rem;
+            padding: 4px 10px;
+            border-radius: 50px;
+        }
+        .presence-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            border-radius: 999px;
+            padding: 4px 10px;
+            font-size: 0.74rem;
+            border: 1px solid rgba(255,255,255,0.08);
+            background: rgba(255,255,255,0.06);
+            color: rgba(255,255,255,0.78);
+        }
+        .presence-badge.is-online {
+            background: rgba(46, 204, 113, 0.16);
+            border-color: rgba(46, 204, 113, 0.32);
+            color: #d6ffe6;
+        }
+        .presence-badge.is-offline {
+            background: rgba(231, 126, 34, 0.14);
+            border-color: rgba(231, 126, 34, 0.28);
+            color: #ffd3ad;
+        }
+        .presence-detail {
+            color: rgba(255,255,255,0.52);
+            font-size: 0.72rem;
+            margin-top: 6px;
+            margin-left: 42px;
+        }
+        .chat-area {
+            background: rgba(0,0,0,0.4);
+            border-radius: 20px;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+        .chat-messages {
+            flex-grow: 1;
+            overflow-y: auto;
+            max-height: 360px;
+            padding: 12px;
+        }
+        .chat-message {
+            margin-bottom: 12px;
+            font-size: 0.9rem;
+            border-bottom: 1px dashed #4a5b56;
+            padding-bottom: 6px;
+        }
+        .chat-message-body {
+            color: #f0f0f0;
+            margin-top: 4px;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+        .btn-ready {
+            background: #2ecc71;
+            color: #1e3c2c;
+        }
+        .btn-start {
+            background: #f5b342;
+            color: #1e3c2c;
+        }
+        .btn-leave {
+            background: #6c757d;
+            color: white;
+        }
+        .room-action-hint {
+            min-height: 20px;
+        }
+        .player-presence-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 0.76rem;
+            letter-spacing: 0.02em;
+        }
+        .player-presence-badge.is-online {
+            background: rgba(46, 204, 113, 0.16);
+            color: #d9ffe8;
+            border: 1px solid rgba(46, 204, 113, 0.28);
+        }
+        .player-presence-badge.is-offline {
+            background: rgba(214, 48, 49, 0.14);
+            color: #ffd7da;
+            border: 1px solid rgba(214, 48, 49, 0.3);
+        }
+        .system-msg {
+            color: #b9b07c;
+            font-size: 0.8rem;
+        }
+        /* 游戏页面样式 */
+        .playing-card {
+            --card-ink: #1f2832;
+            width: 100px;
+            height: 140px;
+            margin: 8px;
+            border-radius: 16px;
+            background: radial-gradient(circle at top left, rgba(255,255,255,0.98), rgba(248,245,238,0.95) 35%, #e8dfd1 100%);
+            box-shadow: 0 14px 28px rgba(0,0,0,0.32), inset 0 0 0 1px rgba(255,255,255,0.65);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+            font-size: 1.2rem;
+            transition: all 0.2s ease;
+            border: 1px solid rgba(201,164,91,0.55);
+            position: relative;
+            overflow: hidden;
+            color: var(--card-ink);
+        }
+        .playing-card::before {
+            content: "";
+            position: absolute;
+            inset: 5px;
+            border-radius: 12px;
+            border: 1px solid rgba(31, 40, 50, 0.1);
+            pointer-events: none;
+        }
+        #hand-cards .playing-card {
+            cursor: pointer;
+        }
+        #hand-cards .playing-card:hover:not(.selected-card) {
+            transform: translateY(-8px) scale(1.02);
+            box-shadow: 0 15px 25px rgba(0,0,0,0.4), 0 0 0 2px gold inset;
+        }
+        .playing-card.red {
+            --card-ink: #bb2133;
+        }
+        .playing-card.black {
+            --card-ink: #1f2832;
+        }
+        .card-corner {
+            position: absolute;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            line-height: 1;
+            font-weight: 800;
+            z-index: 1;
+        }
+        .card-corner.top-left {
+            top: 10px;
+            left: 10px;
+        }
+        .card-corner.bottom-right {
+            right: 10px;
+            bottom: 10px;
+            transform: rotate(180deg);
+        }
+        .card-rank {
+            font-size: 1rem;
+            letter-spacing: 0.04em;
+        }
+        .card-rank.wide-rank {
+            font-size: 0.78rem;
+            letter-spacing: 0;
+        }
+        .card-suit {
+            font-size: 1.06rem;
+        }
+        .card-center {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            z-index: 1;
+            pointer-events: none;
+        }
+        .card-center-suit {
+            font-size: 3rem;
+            line-height: 1;
+            text-shadow: 0 10px 18px rgba(0,0,0,0.1);
+        }
+        .card-center-rank {
+            font-size: 0.76rem;
+            letter-spacing: 0.28em;
+            text-transform: uppercase;
+            opacity: 0.58;
+            padding-left: 0.28em;
+        }
+        .playing-card.joker-card {
+            color: #f8f2ea;
+            border-color: rgba(255,229,182,0.5);
+            box-shadow: 0 16px 30px rgba(0,0,0,0.38), inset 0 0 0 1px rgba(255,255,255,0.08);
+        }
+        .playing-card.joker-card::before {
+            border-color: rgba(255,255,255,0.12);
+        }
+        .playing-card.joker-big {
+            background: linear-gradient(155deg, #63111c 0%, #a61e2a 52%, #36060c 100%);
+        }
+        .playing-card.joker-small {
+            background: linear-gradient(155deg, #1b2129 0%, #2e3744 52%, #12161c 100%);
+        }
+        .joker-center-mark {
+            font-size: 2.25rem;
+            line-height: 1;
+            text-shadow: 0 10px 18px rgba(0,0,0,0.2);
+        }
+        .joker-center-rank {
+            font-size: 1.15rem;
+            font-weight: 800;
+            letter-spacing: 0.18em;
+            padding-left: 0.18em;
+        }
+        .joker-center-label {
+            font-size: 0.66rem;
+            letter-spacing: 0.36em;
+            text-transform: uppercase;
+            opacity: 0.84;
+            padding-left: 0.36em;
+        }
+        .joker-accent {
+            position: absolute;
+            right: -22px;
+            bottom: -24px;
+            width: 88px;
+            height: 88px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255,255,255,0.18) 0%, rgba(255,255,255,0) 72%);
+            pointer-events: none;
+        }
+        .selected-card {
+            box-shadow: 0 0 0 4px gold, 0 10px 20px rgba(0,0,0,0.5);
+            transform: scale(1.02);
+            border-color: gold;
+        }
+        .played-card {
+            cursor: default !important;
+            pointer-events: none;
+            filter: brightness(0.95);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2) !important;
+            transform: none !important;
+            opacity: 0.9;
+            animation: cardPlayed 0.3s ease;
+        }
+        @keyframes cardPlayed {
+            0% { transform: scale(1) translateY(0); opacity: 1; }
+            50% { transform: scale(1.1) translateY(-10px); opacity: 0.8; }
+            100% { transform: scale(1) translateY(0); opacity: 1; }
+        }
+        .hand-area {
+            background: rgba(0, 20, 0, 0.7);
+            backdrop-filter: blur(4px);
+            border-top: 3px solid #c9a45b;
+            border-bottom: 3px solid #c9a45b;
+            padding: 15px 0;
+            box-shadow: 0 -5px 15px rgba(0,0,0,0.5);
+        }
+        .info-area {
+            background: radial-gradient(circle at 20% 30%, #272a26, #233b03);
+            border-radius: 20px;
+            margin: 25px 0;
+            box-shadow: inset 0 0 30px #00000055, 0 10px 20px black;
+            border: 1px solid #5f7f6b;
+            color: #f0f0f0;
+        }
+        .game-stage-badge {
+            border-radius: 999px;
+            padding: 6px 12px;
+            font-size: 0.74rem;
+            letter-spacing: 0.08em;
+            background: rgba(255, 193, 7, 0.18);
+            color: #ffd966;
+            border: 1px solid rgba(255, 217, 102, 0.35);
+        }
+        .turn-status-panel {
+            background: linear-gradient(160deg, rgba(255, 215, 0, 0.12), rgba(255, 255, 255, 0.04));
+            border: 1px solid rgba(255, 217, 102, 0.18);
+            border-radius: 16px;
+            padding: 14px 16px;
+        }
+        .game-pause-banner {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            border-radius: 16px;
+            padding: 12px 14px;
+            background: rgba(214, 48, 49, 0.14);
+            border: 1px solid rgba(214, 48, 49, 0.32);
+            color: #ffe0e2;
+            box-shadow: 0 10px 18px rgba(0,0,0,0.16);
+        }
+        .game-pause-banner strong {
+            color: #fff3c4;
+        }
+        .turn-status-label {
+            font-size: 0.74rem;
+            letter-spacing: 0.12em;
+            color: rgba(255,255,255,0.55);
+            text-transform: uppercase;
+            margin-bottom: 6px;
+        }
+        .turn-status-text {
+            font-size: 1.08rem;
+            font-weight: 800;
+            color: #f8f3df;
+        }
+        .turn-status-subtext {
+            font-size: 0.82rem;
+            color: rgba(240,240,240,0.72);
+            margin-top: 6px;
+            min-height: 18px;
+        }
+        .game-players-bar {
+            display: grid;
+            gap: 10px;
+        }
+        .game-player-item {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            border-radius: 16px;
+            padding: 10px 12px;
+            background: rgba(255,255,255,0.05);
+            border: 1px solid rgba(255,255,255,0.08);
+            transition: transform 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+        }
+        .game-player-item.is-self {
+            border-color: rgba(91, 192, 222, 0.45);
+            background: rgba(91, 192, 222, 0.12);
+        }
+        .game-player-item.is-current {
+            transform: translateX(4px);
+            border-color: rgba(255, 217, 102, 0.52);
+            background: rgba(255, 217, 102, 0.14);
+            box-shadow: 0 8px 18px rgba(0,0,0,0.18);
+        }
+        .game-player-item.is-offline {
+            border-color: rgba(231, 126, 34, 0.26);
+            background: rgba(231, 126, 34, 0.12);
+            opacity: 0.82;
+        }
+        .game-player-main {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+        .game-player-name {
+            color: #f7f0d7;
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 120px;
+        }
+        .game-player-tags {
+            display: flex;
+            gap: 6px;
+            flex-wrap: wrap;
+            justify-content: flex-end;
+        }
+        .game-player-tag {
+            border-radius: 999px;
+            padding: 3px 8px;
+            font-size: 0.68rem;
+            letter-spacing: 0.04em;
+            background: rgba(255,255,255,0.08);
+            color: rgba(255,255,255,0.72);
+        }
+        .game-player-tag.is-current {
+            background: rgba(255, 217, 102, 0.18);
+            color: #ffe7a6;
+        }
+        .game-player-tag.is-owner {
+            background: rgba(255, 193, 7, 0.15);
+            color: #ffd966;
+        }
+        .game-player-tag.is-self {
+            background: rgba(91, 192, 222, 0.18);
+            color: #c2ecff;
+        }
+        .game-player-tag.is-offline {
+            background: rgba(214, 48, 49, 0.16);
+            color: #ffd7da;
+        }
+        .game-player-tag.is-online {
+            background: rgba(46, 204, 113, 0.16);
+            color: #d9ffe8;
+        }
+        .game-player-tag.is-offline {
+            background: rgba(231, 126, 34, 0.16);
+            color: #ffd3ad;
+        }
+        .game-stats-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+        .game-stat-box {
+            background: rgba(255,255,255,0.04);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 14px;
+            padding: 10px 12px;
+        }
+        .game-stat-box .label {
+            display: block;
+            font-size: 0.72rem;
+            color: rgba(255,255,255,0.6);
+            margin-bottom: 4px;
+        }
+        .game-stat-box .value {
+            font-size: 1rem;
+            font-weight: 800;
+            color: #fff2c2;
+        }
+        .recent-action-box {
+            border-top: 1px dashed rgba(255,255,255,0.12);
+            padding-top: 12px;
+        }
+        .play-area {
+            background: #0f4d3b;
+            background-image: radial-gradient(circle at 20% 30%, #2a7a5c, #0a3527);
+            border-radius: 20px;
+            margin: 15px 0;
+            box-shadow: inset 0 0 30px #00000055, 0 10px 20px black;
+            border: 1px solid #b6974b;
+        }
+        .system-card {
+            background: #1e2b2f;
+            border: 1px solid #5f7f6b;
+            color: #e0e0e0;
+            border-radius: 10px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.6);
+            margin-top: 15px;
+            min-height: 300px;
+            display: flex;
+            flex-direction: column;
+        }
+        .system-card .card-header {
+            background: #2c3e3c;
+            color: #ffd966;
+            font-weight: bold;
+            border-bottom: 2px solid #9b8b5f;
+        }
+        .system-card .card-body {
+            max-height: 445px;
+            overflow-y: auto;
+            padding: 0.75rem;
+            font-size: 0.9rem;
+        }
+        .system-message-item {
+            border-bottom: 1px dashed #4a5b56;
+            padding: 5px 8px;
+            margin: 0;
+            color: #cfd9d3;
+        }
+        .system-message-item .time {
+            color: #b9b07c;
+            font-size: 0.7rem;
+            margin-right: 8px;
+        }
+        #play-cards-area {
+            min-height: 120px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+        }
+        .turn-banner {
+            display: inline-flex;
+            align-items: center;
+            border-radius: 999px;
+            padding: 7px 14px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            letter-spacing: 0.04em;
+            color: #f0f0f0;
+            background: rgba(255,255,255,0.08);
+            border: 1px solid rgba(255,255,255,0.12);
+            margin-top: 4px;
+        }
+        .turn-banner.is-self {
+            background: rgba(46, 204, 113, 0.16);
+            border-color: rgba(46, 204, 113, 0.38);
+            color: #d5ffe7;
+        }
+        .turn-banner.is-waiting {
+            background: rgba(255, 193, 7, 0.12);
+            border-color: rgba(255, 217, 102, 0.28);
+            color: #ffe7a6;
+        }
+        .turn-banner.is-event {
+            background: rgba(91, 192, 222, 0.14);
+            border-color: rgba(91, 192, 222, 0.26);
+            color: #c7f2ff;
+        }
+        .turn-banner.is-finished {
+            background: rgba(214, 48, 49, 0.14);
+            border-color: rgba(214, 48, 49, 0.3);
+            color: #ffd3d6;
+        }
+        .turn-banner.is-paused {
+            background: rgba(231, 126, 34, 0.14);
+            border-color: rgba(231, 126, 34, 0.3);
+            color: #ffd8b7;
+        }
+        .button-area {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 14px;
+        }
+        .action-controls {
+            width: min(100%, 560px);
+            border-radius: 18px;
+            padding: 12px 16px;
+            border: 1px solid rgba(255,255,255,0.12);
+            background: rgba(255,255,255,0.06);
+            box-shadow: 0 12px 24px rgba(0,0,0,0.18);
+            transition: border-color 0.2s ease, background 0.2s ease, transform 0.2s ease;
+        }
+        .action-controls-title {
+            color: #f8f3df;
+            font-size: 1rem;
+            font-weight: 800;
+        }
+        .action-controls-subtext {
+            color: rgba(240,240,240,0.74);
+            font-size: 0.82rem;
+            margin-top: 4px;
+        }
+        .action-controls.is-self {
+            background: rgba(46, 204, 113, 0.14);
+            border-color: rgba(46, 204, 113, 0.36);
+            color: #d5ffe7;
+            transform: translateY(-1px);
+        }
+        .action-controls.is-waiting {
+            background: rgba(255, 193, 7, 0.12);
+            border-color: rgba(255, 217, 102, 0.28);
+            color: #ffe7a6;
+        }
+        .action-controls.is-event {
+            background: rgba(91, 192, 222, 0.14);
+            border-color: rgba(91, 192, 222, 0.26);
+            color: #c7f2ff;
+        }
+        .action-controls.is-finished {
+            background: rgba(214, 48, 49, 0.14);
+            border-color: rgba(214, 48, 49, 0.3);
+            color: #ffd3d6;
+        }
+        .action-controls.is-paused {
+            background: rgba(231, 126, 34, 0.14);
+            border-color: rgba(231, 126, 34, 0.3);
+            color: #ffd8b7;
+        }
+        .game-pause-banner {
+            display: none;
+            margin-top: 14px;
+            border-radius: 18px;
+            padding: 14px 16px;
+            background: linear-gradient(160deg, rgba(231, 126, 34, 0.16), rgba(255,255,255,0.04));
+            border: 1px solid rgba(231, 126, 34, 0.28);
+            box-shadow: 0 12px 24px rgba(0,0,0,0.2);
+        }
+        .game-pause-banner.is-active {
+            display: block;
+        }
+        .game-pause-title {
+            font-size: 0.95rem;
+            font-weight: 800;
+            color: #ffd8b7;
+        }
+        .game-pause-copy {
+            font-size: 0.82rem;
+            color: rgba(255,255,255,0.78);
+            margin-top: 6px;
+            line-height: 1.5;
+        }
+        .modal-premium {
+            border: 1px solid rgba(255, 193, 7, 0.18);
+            box-shadow: 0 20px 40px rgba(0,0,0,0.45);
+            border-radius: 20px;
+        }
+        .solo-wait-title {
+            color: #ffd966;
+            font-weight: 800;
+        }
+        .solo-wait-copy {
+            color: rgba(255,255,255,0.78);
+            line-height: 1.6;
+        }
+        .deck-anchor {
+            position: relative;
+            width: 78px;
+            height: 106px;
+            border-radius: 14px;
+            background: linear-gradient(155deg, #243246 0%, #192332 100%);
+            border: 1px solid rgba(255,255,255,0.12);
+            box-shadow: 0 12px 20px rgba(0,0,0,0.28);
+            flex-shrink: 0;
+            margin-left: auto;
+        }
+        .deck-anchor::before,
+        .deck-anchor::after {
+            content: "";
+            position: absolute;
+            inset: 0;
+            border-radius: 14px;
+            background: linear-gradient(155deg, #243246 0%, #192332 100%);
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+        .deck-anchor::before {
+            transform: translate(-6px, 6px);
+            opacity: 0.56;
+        }
+        .deck-anchor::after {
+            transform: translate(-3px, 3px);
+            opacity: 0.8;
+        }
+        .deck-anchor-core {
+            position: absolute;
+            inset: 0;
+            border-radius: 14px;
+            z-index: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            background:
+                radial-gradient(circle at 30% 30%, rgba(255,255,255,0.18), transparent 40%),
+                linear-gradient(155deg, #243246 0%, #192332 100%);
+        }
+        .deck-anchor-mark {
+            width: 38px;
+            height: 38px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.08);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #ffd966;
+            font-size: 1.1rem;
+        }
+        .deck-anchor-label {
+            font-size: 0.72rem;
+            letter-spacing: 0.14em;
+            color: rgba(255,255,255,0.72);
+            text-transform: uppercase;
+            padding-left: 0.14em;
+        }
+        #play-cards-area .playing-card {
+            width: 80px;
+            height: 112px;
+            font-size: 1rem;
+            margin: 5px;
+        }
+        #play-cards-area .card-rank {
+            font-size: 0.82rem;
+        }
+        #play-cards-area .card-rank.wide-rank {
+            font-size: 0.66rem;
+        }
+        #play-cards-area .card-suit {
+            font-size: 0.9rem;
+        }
+        #play-cards-area .card-center-suit {
+            font-size: 2.2rem;
+        }
+        #play-cards-area .card-center-rank {
+            font-size: 0.62rem;
+        }
+        #play-cards-area .joker-center-mark {
+            font-size: 1.8rem;
+        }
+        #play-cards-area .joker-center-rank {
+            font-size: 0.9rem;
+        }
+        #play-cards-area .joker-center-label {
+            font-size: 0.54rem;
+        }
+        #hand-cards {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            align-items: center;
+            min-height: 160px;
+        }
+        .hand-area {
+            transition: box-shadow 0.25s ease, transform 0.25s ease;
+        }
+        .hand-area.is-drawing {
+            box-shadow: 0 -5px 15px rgba(0,0,0,0.5), 0 0 0 2px rgba(255,217,102,0.35) inset;
+            transform: translateY(-2px);
+        }
+        .flying-card {
+            pointer-events: none;
+            z-index: 3000;
+            margin: 0 !important;
+        }
+        .btn-play {
+            background: #f5b342;
+            color: #1e3c2c;
+        }
+        .btn-pass {
+            background: #6c757d;
+            color: white;
+        }
+    </style>
+</head>
+<body>
+
+<!-- 顶部导航栏 (共用) -->
+<nav class="navbar navbar-expand-lg navbar-dark shadow-lg">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="#" id="navbar-brand">
+            <i class="fas fa-crown me-2 text-warning"></i>
+            叽哩吧啦
+        </a>
+        <div class="d-flex align-items-center">
+            <div class="connection-status me-3" id="connection-status">
+                <i class="fas fa-circle text-success me-2"></i>
+                <span class="text-white-50">在线</span>
+            </div>
+            <div id="player-name-display" style="cursor: pointer;" onclick="showEditNameModal()">
+                <i class="fas fa-user me-2 text-white-50"></i>
+                <span class="text-white fw-bold" id="player-name-text">东方剑客</span>
+                <i class="fas fa-pen ms-2 text-white-50"></i>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<!-- ==================== 大厅视图 ==================== -->
+<div id="lobbyView" class="view active">
+    <main class="container-fluid py-4">
+        <div class="row g-4">
+            <!-- 左侧：房间列表区 -->
+            <div class="col-lg-8">
+                <div class="lobby-card card h-100">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span><i class="fas fa-door-open me-2"></i> 对局房间列表</span>
+                        <div>
+                            <button class="btn btn-sm btn-refresh me-2" id="refreshRoomsBtn"><i class="fas fa-sync-alt"></i> 刷新</button>
+                            <button class="btn btn-sm btn-primary-custom" data-bs-toggle="modal" data-bs-target="#createRoomModal"><i class="fas fa-plus-circle"></i> 创建房间</button>
+                        </div>
+                    </div>
+                    <div class="card-body" style="max-height: 65vh; overflow-y: auto;">
+                        <div id="roomListContainer"></div>
+                    </div>
+                    <div class="card-footer text-white-50 small">
+                        <i class="fas fa-info-circle"></i> 点击「加入房间」进入对战准备室，请先编辑你的霸气昵称 ~
+                    </div>
+                </div>
+            </div>
+
+            <!-- 右侧：个人信息区 + 系统公告区 -->
+            <div class="col-lg-4">
+                <div class="lobby-card card mb-4 align-center">
+                    <div class="card-header"><i class="fas fa-id-card me-2"></i> 个人信息</div>
+                    <div class="card-body">
+                        <div class="text-center mb-3">
+                            <div class="position-relative d-inline-block">
+                                <i class="fas fa-user-circle fa-4x text-gold" style="font-size: 4rem;"></i>
+                                <span class="position-absolute bottom-0 end-0 bg-success rounded-circle p-1 border border-dark" style="width: 16px; height: 16px;"></span>
+                                <div class="mb-2">
+                                    <label class="text-white-50 small">UID</label>
+                                    <span id="playerUid" class="text-white fw-bold">10086</span>
+                                    <button class="btn btn-sm btn-link text-gold ms-2 copy-uid-btn" title="复制UID"><i class="far fa-copy"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="text-white-50 small">昵称</label>
+                            <div class="d-flex align-items-center">
+                                <span id="profileNickname" class="text-white fw-bold flex-grow-1">东方剑客</span>
+                                <button class="btn btn-sm btn-outline-gold" onclick="showEditNameModal()"><i class="fas fa-pen"></i> 修改</button>
+                            </div>
+                        </div>
+                        <div class="mb-2">
+                            <label class="text-white-50 small">金币余额</label>
+                            <div class="d-flex align-items-center">
+                                <span id="playerCoins" class="text-warning fw-bold fs-5 me-2">8888</span>
+                                <span class="text-white-50">💰</span>
+                                <button class="btn btn-sm btn-link text-gold ms-auto" id="refreshCoinsBtn"><i class="fas fa-sync-alt"></i></button>
+                            </div>
+                        </div>
+                        <hr class="bg-white-50">
+                        <div class="small text-white-50 text-center"><i class="fas fa-shield-alt"></i> 安全模式 · 数据实时同步</div>
+                    </div>
+                </div>
+                <div class="lobby-card card">
+                    <div class="card-header"><i class="fas fa-comment-dots me-2"></i> 系统公告 / 消息</div>
+                    <div class="card-body sys-scroll" id="lobbySysMsgArea">
+                        <div class="message-item"><i class="far fa-clock me-1 text-gold"></i> 欢迎来到叽哩吧啦竞技场！</div>
+                        <div class="message-item"><i class="far fa-clock me-1 text-gold"></i> 创建/加入房间，准备就绪后即可开始牌局。</div>
+                        <div class="message-item"><i class="far fa-clock me-1 text-gold"></i> 当前大厅版本: 优雅对决·测试版</div>
+                    </div>
+                    <div class="card-footer py-2 small text-white-50">共 <span id="sysMsgCount">3</span> 条消息</div>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<!-- ==================== 房间视图 ==================== -->
+<div id="roomView" class="view">
+    <main class="container-fluid py-4">
+        <div class="row g-4">
+            <div class="col-lg-7">
+                <div class="room-container">
+                    <div class="room-header d-flex justify-content-between align-items-center flex-wrap">
+                        <div>
+                            <h3 class="text-gold mb-0"><i class="fas fa-door-open me-2"></i><span id="roomNameDisplay">房间名称</span></h3>
+                            <small class="text-white-50">房间ID: <span id="roomIdDisplay">----</span> | 房主: <span id="roomOwnerDisplay">未知</span></small>
+                        </div>
+                        <div>
+                            <span class="badge bg-warning text-dark me-2" id="roomStatusBadge">等待中</span>
+                            <span class="badge bg-info text-dark" id="playerCountDisplay">0/4</span>
+                        </div>
+                    </div>
+                    <div class="p-4">
+                        <h5 class="text-gold mb-3"><i class="fas fa-users"></i> 勇者列表</h5>
+                        <div id="playersListContainer" class="row g-3"></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-lg-5">
+                <div class="chat-area p-3">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <h5 class="text-gold mb-0"><i class="fas fa-comments"></i> 房间聊天</h5>
+                        <button class="btn btn-sm btn-outline-gold" id="clearChatBtn"><i class="fas fa-eraser"></i> 清屏</button>
+                    </div>
+                    <div id="chatMessages" class="chat-messages">
+                        <div class="chat-message system-msg"><i class="far fa-clock"></i> 欢迎来到房间，准备就绪后即可开始对局。</div>
+                    </div>
+                    <div class="input-group mt-3">
+                        <input type="text" class="form-control bg-dark text-white" id="chatInput" placeholder="说点什么...">
+                        <button class="btn btn-primary-custom" id="sendChatBtn"><i class="fas fa-paper-plane"></i> 发送</button>
+                    </div>
+                    <div class="d-flex justify-content-between gap-3 mt-4">
+                        <button class="game-btn btn-ready flex-grow-1" id="readyButton"><i class="fas fa-check-circle me-2"></i>准备</button>
+                        <button class="game-btn btn-start flex-grow-1" id="startGameButton" disabled><i class="fas fa-play me-2"></i>开始游戏</button>
+                        <button class="game-btn btn-leave flex-grow-1" id="leaveRoomButton"><i class="fas fa-sign-out-alt me-2"></i>离开房间</button>
+                    </div>
+                    <div class="text-white-50 small mt-3 text-center room-action-hint" id="roomActionHint">
+                        <i class="fas fa-info-circle"></i> 只有房主可开始游戏，所有玩家准备后即可开局
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<!-- ==================== 游戏视图 ==================== -->
+<div id="gameView" class="view">
+    <main class="container-fluid flex-grow-1 d-flex flex-column py-3">
+        <div class="row g-3 mb-3 flex-grow-1">
+            <div class="col-12 col-lg-3 d-flex justify-content-center">
+                <div class="info-area w-75 mx-auto d-flex flex-column p-3">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <h5 class="text-warning mb-0"><i class="fas fa-book me-2"></i>对局状态</h5>
+                        <span class="game-stage-badge" id="gameStageBadge">未开始</span>
+                    </div>
+                    <div class="turn-status-panel mb-3">
+                        <div class="turn-status-label">当前回合</div>
+                        <div class="turn-status-text" id="turnStatusText">等待对局开始</div>
+                        <div class="turn-status-subtext" id="turnStatusSubtext">玩家进入房间并开始游戏后，这里会显示谁在行动。</div>
+                    </div>
+                    <div class="mb-3">
+                        <div class="text-white-50 small mb-2">玩家状态</div>
+                        <div id="gamePlayersBar" class="game-players-bar"></div>
+                    </div>
+                    <div class="game-stats-grid">
+                        <div class="game-stat-box">
+                            <span class="label">房间编号</span>
+                            <span class="value" id="gameRoomId">--</span>
+                        </div>
+                        <div class="game-stat-box">
+                            <span class="label">在场人数</span>
+                            <span class="value" id="gamePlayerCountStat">0</span>
+                        </div>
+                    </div>
+                    <div class="recent-action-box mt-3">
+                        <div class="text-white-50 small mb-1">最近动作</div>
+                        <div id="recentActionText" class="text-white">等待玩家行动</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-lg-6 d-flex">
+                <div class="play-area w-100 d-flex flex-column p-3">
+                    <div class="d-flex justify-content-between align-items-start gap-3 mb-3">
+                        <div>
+                            <h5 class="text-warning mb-2"><i class="fas fa-fire me-2"></i>当前出牌</h5>
+                            <div class="turn-banner is-waiting" id="turnStatusBanner">等待玩家行动</div>
+                        </div>
+                        <div class="deck-anchor" id="deck-anchor" aria-hidden="true">
+                            <div class="deck-anchor-core">
+                                <div class="deck-anchor-mark"><i class="fas fa-layer-group"></i></div>
+                                <div class="deck-anchor-label">牌堆</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center justify-content-center" id="play-cards-area"></div>
+                    <p class="text-white-50 mt-2 mb-0 small" id="turnHintText"><i class="far fa-clock me-1"></i><span>等待你的出牌...</span></p>
+                    <div class="game-pause-banner" id="gamePauseBanner">
+                        <div class="game-pause-title" id="gamePauseTitle">牌局已暂停</div>
+                        <div class="game-pause-copy" id="gamePauseCopy">等待离线玩家重连后继续对局。</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-lg-3 d-flex justify-content-center">
+                <div class="card system-card w-75 mx-auto">
+                    <div class="card-header"><i class="fas fa-comment-dots me-2"></i>系统消息</div>
+                    <div class="card-body p-0" style="overflow-y: auto;">
+                        <ul class="list-unstyled mb-0" id="system-messages"></ul>
+                    </div>
+                    <div class="card-footer py-1 bg-dark text-white-50 small">共 <span id="msg-count">0</span> 条消息</div>
+                </div>
+            </div>
+        </div>
+        <div class="row my-3">
+            <div class="col-12 text-center button-area">
+                <button type="button" class="game-btn btn-play" id="play-button"><i class="fas fa-paper-plane me-2"></i>出牌</button>
+                <button type="button" class="game-btn btn-pass" id="pass-button"><i class="fas fa-ban me-2"></i>过牌</button>
+                <div class="action-controls is-waiting" id="actionControlsHint">
+                    <div class="action-controls-title" id="actionControlsTitle">等待玩家行动</div>
+                    <div class="action-controls-subtext" id="actionControlsSubtext">按钮会根据是否轮到你自动切换可操作状态。</div>
+                </div>
+            </div>
+        </div>
+        <div class="row mt-auto">
+            <div class="col-12">
+                <div class="hand-area rounded-3">
+                    <h5 class="text-warning ms-3 mb-0"><i class="fas fa-hand-paper me-2"></i>你的手牌 (3张)</h5>
+                    <div id="hand-cards"></div>
+                </div>
+            </div>
+        </div>
+    </main>
+</div>
+
+<!-- 模态框：创建房间、修改昵称 -->
+<div class="modal fade" id="createRoomModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-dark text-white">
+            <div class="modal-header border-warning">
+                <h5 class="modal-title"><i class="fas fa-door-open me-2"></i>创建新房间</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <label class="form-label">房间名称</label>
+                <input type="text" class="form-control bg-secondary text-white" id="roomNameInput" value="欢乐牌局">
+                <label class="form-label mt-3">最大人数</label>
+                <select class="form-select bg-secondary text-white" id="maxPlayersSelect">
+                    <option value="4" selected>4人局</option>
+                    <option value="3">3人局</option>
+                    <option value="2">2人局</option>
+                </select>
+                <small class="text-gold mt-2 d-block"><i class="fas fa-lock-open"></i> 房间默认公开，好友可加入</small>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button class="btn btn-primary-custom" id="confirmCreateRoomBtn">创建并进入</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="editNameModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content bg-dark text-white">
+            <div class="modal-header">
+                <h5 class="modal-title">修改昵称</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="text" class="form-control" id="newNameInput" placeholder="输入新昵称">
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="saveNameBtn">保存</button>
+            </div>
+        </div>
+    </div>
+</div>
+<div class="modal fade" id="soloWaitModal" tabindex="-1" aria-hidden="true" data-bs-backdrop="static" data-bs-keyboard="false">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content bg-dark text-white modal-premium">
+            <div class="modal-header border-warning">
+                <h5 class="modal-title solo-wait-title"><i class="fas fa-user-clock me-2"></i>牌局暂停中</h5>
+            </div>
+            <div class="modal-body">
+                <div class="solo-wait-copy" id="soloWaitCopy">
+                    目前只剩你一个在线玩家。你可以继续等待其他玩家重连，或主动退出当前牌局。
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-light" id="soloWaitContinueBtn">继续等待</button>
+                <button type="button" class="btn btn-warning" id="soloWaitExitBtn">退出当前牌局</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ============================================================
+// 常量定义
+// ============================================================
+const INFO = "[系统消息]";
+const SEND = "[发送给服务器]";
+const RECEIVE = "[客户端接收]";
+const PLAYER = "[玩家交互]";
+const ERROR = "[玩家操作][ERROR]";
+const SUCCESS = "[玩家操作]";
+const ACTIVE_SESSION_CONTEXT_KEY = "active_session_context";
+const HEARTBEAT_INTERVAL_MS = 2000;
+const ROOM_PROBE_INTERVAL_MS = 1000;
+const ROOM_PROBE_DURATION_MS = 5000;
+
+// ============================================================
+// 全局变量
+// ============================================================
+let socket = null;
+let isConnected = false;
+let playerSecret = "";
+let myPlayerID = null;
+let myPlayerName = "";
+let currentRoom = null;          // 当前房间对象（存储房间ID等信息）
+let rooms = [];
+let selectedCards = [];
+let selectedCardsInfo = [];
+let hands = [];
+let gameFirstPlayer = null;
+let gameRoomInfo = null;
+let gamePlayers = [];
+let currentTurnPlayerId = null;
+let recentActionText = "等待玩家行动";
+let activeCardAnimations = 0;
+let desiredPlayDisabled = true;
+let desiredPassDisabled = true;
+let heartbeatTimer = null;
+let roomProbeTimer = null;
+let roomProbeDeadline = 0;
+let gameIsPaused = false;
+let pauseState = null;
+let resumePromptOpen = false;
+let singleOnlinePromptDismissed = false;
+let isSessionShadowed = false;
+let currentCanPass = false;
+let gamePauseReason = null;
+let soloWaitModal = null;
+	
+// 视图切换辅助函数
+function showView(viewId) {
+    $('.view').removeClass('active');
+    $(`#${viewId}`).addClass('active');
+    if (viewId === 'lobbyView') {
+        if (socket && isConnected) socket.emit('get_rooms');
+        stopRoomProbeWindow();
+    } else if (viewId === 'roomView' || viewId === 'gameView') {
+        startRoomProbeWindow(viewId === 'gameView' ? 'game' : 'room');
+    }
+    syncHeartbeatLoop();
+}
+
+// ============================================================
+// 工具函数
+// ============================================================
+function log(msg_type, msg, route = null) {
+    console.log(`${msg_type} ${msg} [路由] ${route}`);
+}
+function addSystemMsg(msg) {
+    let $container = null;
+    let appendHtml = null;
+
+    const now = new Date();
+    const timeStr = `[${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}]`;
+
+    if ($("#gameView").hasClass("active") && $("#system-messages").length) {
+        $container = $("#system-messages");
+        appendHtml = $(`<li class="system-message-item"><span class="time">${timeStr}</span> ${escapeHtml(msg)}</li>`);
+        $container.append(appendHtml);
+        while ($container.children().length > 50) $container.children().first().remove();
+        $("#msg-count").text($container.children().length);
+    } else if ($("#roomView").hasClass("active") && $("#chatMessages").length) {
+        $container = $("#chatMessages");
+        appendHtml = $(`<div class="chat-message system-msg"><i class="far fa-clock text-gold me-1"></i> ${escapeHtml(msg)}</div>`);
+        $container.append(appendHtml);
+        while ($container.children().length > 100) $container.children().first().remove();
+    } else if ($("#lobbySysMsgArea").length) {
+        $container = $("#lobbySysMsgArea");
+        appendHtml = $(`<div class="message-item"><i class="far fa-clock me-1 text-gold"></i> ${escapeHtml(msg)}</div>`);
+        $container.append(appendHtml);
+        while ($container.children().length > 50) $container.children().first().remove();
+        $("#sysMsgCount").text($container.children().length);
+    }
+
+    if (!$container || !$container.length) return;
+    setTimeout(() => $container.scrollTop($container[0].scrollHeight), 10);
+}
+function escapeHtml(str) {
+    if (!str) return "";
+    return str.replace(/[&<>]/g, function(m) {
+        if (m === "&") return "&amp;";
+        if (m === "<") return "&lt;";
+        if (m === ">") return "&gt;";
+        return m;
+    });
+}
+function generatePlayerID() {
+    return "player_" + Date.now() + "_" + Math.random().toString(36).substr(2, 9);
+}
+function generateSecretHex(byteLength = 16) {
+    const bytes = new Uint8Array(byteLength);
+    if (window.crypto && typeof window.crypto.getRandomValues === "function") {
+        window.crypto.getRandomValues(bytes);
+    } else {
+        for (let i = 0; i < bytes.length; i++) {
+            bytes[i] = Math.floor(Math.random() * 256);
+        }
+    }
+    return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+function getOrCreatePlayerSecret() {
+    let secret = localStorage.getItem("player_secret");
+    if (!secret) {
+        secret = generateSecretHex(16);
+        localStorage.setItem("player_secret", secret);
+    }
+    return secret;
+}
+function derivePlayerID(secretHex) {
+    return `player_${secretHex.slice(0, 12)}`;
+}
+function derivePlayerName(secretHex) {
+    return `牌友-${secretHex.slice(-4).toUpperCase()}`;
+}
+function initPlayerInfo() {
+    const customNameFlag = localStorage.getItem("player_name_customized");
+    playerSecret = getOrCreatePlayerSecret();
+    myPlayerID = localStorage.getItem("player_id");
+    myPlayerName = localStorage.getItem("player_name");
+    if (!myPlayerID) {
+        myPlayerID = derivePlayerID(playerSecret) || generatePlayerID();
+        localStorage.setItem("player_id", myPlayerID);
+    }
+    if (!myPlayerName || (myPlayerName === "游客" && customNameFlag !== "1")) {
+        myPlayerName = derivePlayerName(playerSecret);
+        localStorage.setItem("player_name", myPlayerName);
+        localStorage.setItem("player_name_customized", "0");
+    } else if (customNameFlag !== "1" && myPlayerName !== "游客") {
+        localStorage.setItem("player_name_customized", "1");
+    }
+    $("#player-name-text").text(myPlayerName);
+    $("#profileNickname").text(myPlayerName);
+    $("#playerUid").text(myPlayerID);
+    log(INFO, `玩家初始化完成: ID=${myPlayerID}, 名称=${myPlayerName}`);
+}
+function updateConnectionStatus(connected, reason = "") {
+    const $status = $("#connection-status");
+    if (!$status.length) return;
+    if (connected) {
+        $status.html(`<i class="fas fa-circle text-success me-2"></i><span class="text-white-50">已连接</span>`);
+    } else {
+        $status.html(`<i class="fas fa-circle text-danger me-2"></i><span class="text-white-50">未连接 ${reason ? `(${reason})` : ""}</span>`);
+    }
+}
+function isSocketReady() {
+    return Boolean(socket && isConnected);
+}
+function requireSocket(actionLabel) {
+    if (isSocketReady()) return true;
+    const msg = `${actionLabel}失败：当前未连接到服务器`;
+    console.error(msg);
+    addSystemMsg(`[ERROR] ${msg}`);
+    updateConnectionStatus(false, "未连接");
+    return false;
+}
+function getActiveSessionContext() {
+    const raw = localStorage.getItem(ACTIVE_SESSION_CONTEXT_KEY);
+    if (!raw) return null;
+    try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || !parsed.room_id || !parsed.scope) return null;
+        return parsed;
+    } catch (error) {
+        console.warn("active_session_context 解析失败", error);
+        localStorage.removeItem(ACTIVE_SESSION_CONTEXT_KEY);
+        return null;
+    }
+}
+function setActiveSessionContext(roomId, scope) {
+    if (!roomId || !scope) return;
+    const payload = {
+        room_id: String(roomId),
+        scope,
+        updated_at: Date.now(),
+    };
+    localStorage.setItem(ACTIVE_SESSION_CONTEXT_KEY, JSON.stringify(payload));
+}
+function clearActiveSessionContext() {
+    localStorage.removeItem(ACTIVE_SESSION_CONTEXT_KEY);
+}
+function getCurrentSessionScope() {
+    if ($("#gameView").hasClass("active")) return "game";
+    if (currentRoom && $("#roomView").hasClass("active")) return "room";
+    return null;
+}
+function syncActiveSessionContext(scopeOverride = null) {
+    const roomId = gameRoomInfo?.room_id || currentRoom;
+    const scope = scopeOverride || getCurrentSessionScope();
+    if (!roomId || !scope) return;
+    setActiveSessionContext(roomId, scope);
+}
+function formatGraceSeconds(seconds) {
+    const safeSeconds = Math.max(0, Number(seconds) || 0);
+    return `${safeSeconds}秒`;
+}
+function buildOfflinePlayersMap(roomData = null) {
+    const offlinePlayers = roomData?.offline_players || gameRoomInfo?.offline_players || [];
+    return offlinePlayers.reduce((acc, player) => {
+        acc[player.id] = player;
+        return acc;
+    }, {});
+}
+function stopHeartbeatLoop() {
+    if (heartbeatTimer) {
+        clearInterval(heartbeatTimer);
+        heartbeatTimer = null;
+    }
+}
+function emitHeartbeat() {
+    if (!isSocketReady()) return;
+    const roomId = gameRoomInfo?.room_id || currentRoom;
+    const scope = getCurrentSessionScope();
+    if (!roomId || !scope) return;
+    socket.emit("heartbeat", { room_id: roomId, scope });
+}
+function syncHeartbeatLoop() {
+    const roomId = gameRoomInfo?.room_id || currentRoom;
+    const scope = getCurrentSessionScope();
+    if (!isSocketReady() || !roomId || !scope || isSessionShadowed) {
+        stopHeartbeatLoop();
+        return;
+    }
+    if (heartbeatTimer) return;
+    heartbeatTimer = setInterval(emitHeartbeat, HEARTBEAT_INTERVAL_MS);
+    emitHeartbeat();
+}
+function stopRoomProbeWindow() {
+    if (roomProbeTimer) {
+        clearInterval(roomProbeTimer);
+        roomProbeTimer = null;
+    }
+    roomProbeDeadline = 0;
+}
+function startRoomProbeWindow(scope = null) {
+    stopRoomProbeWindow();
+    if (!isSocketReady() || isSessionShadowed) return;
+    const roomId = gameRoomInfo?.room_id || currentRoom;
+    const effectiveScope = scope || getCurrentSessionScope();
+    if (!roomId || !effectiveScope) return;
+    roomProbeDeadline = Date.now() + ROOM_PROBE_DURATION_MS;
+    socket.emit("probe_room_state", { room_id: roomId, scope: effectiveScope });
+    roomProbeTimer = setInterval(() => {
+        if (Date.now() >= roomProbeDeadline || !isSocketReady() || isSessionShadowed) {
+            stopRoomProbeWindow();
+            return;
+        }
+        socket.emit("probe_room_state", { room_id: roomId, scope: effectiveScope });
+    }, ROOM_PROBE_INTERVAL_MS);
+}
+function hideSoloWaitModal() {
+    if (!soloWaitModal) return;
+    soloWaitModal.hide();
+}
+function maybeShowSoloWaitModal(roomData = null) {
+    if (!soloWaitModal) return;
+    const scope = getCurrentSessionScope();
+    const onlineCount = Number(roomData?.online_count ?? gameRoomInfo?.online_count ?? 0);
+    if (!gameIsPaused || scope !== "game" || onlineCount > 1) {
+        singleOnlinePromptDismissed = false;
+        hideSoloWaitModal();
+        return;
+    }
+    if (singleOnlinePromptDismissed) return;
+    const offlinePlayers = roomData?.offline_players || gameRoomInfo?.offline_players || [];
+    const waitingNames = offlinePlayers.length ? offlinePlayers.map(player => `${player.name}（${formatGraceSeconds(player.grace_remaining_seconds)}）`).join("、") : "其他玩家";
+    $("#soloWaitCopy").html(`目前只剩你一个在线玩家。<br>系统正在等待 ${escapeHtml(waitingNames)} 重连，你可以继续等待，或者主动退出当前牌局。`);
+    soloWaitModal.show();
+}
+function findPlayerNameById(playerId) {
+    const targetPlayer = gamePlayers.find(player => player.id === playerId);
+    return targetPlayer ? targetPlayer.name : "玩家";
+}
+function isJokerRank(rank) {
+    return rank === "大王" || rank === "小王";
+}
+function getCardColorClass(suit, rank) {
+    return (rank === "大王" || suit === "♥" || suit === "♦") ? "red" : "black";
+}
+function buildCardHtml(cardData, extraClasses = "") {
+    const suit = cardData.suit || "";
+    const rank = cardData.rank || "";
+    const isJoker = isJokerRank(rank);
+    const colorClass = getCardColorClass(suit, rank);
+    const classes = ["playing-card", colorClass, extraClasses];
+
+    if (isJoker) {
+        const isBigJoker = rank === "大王";
+        const crown = isBigJoker ? "♛" : "♚";
+        const cornerLabel = isBigJoker ? "大" : "小";
+        classes.push("joker-card", isBigJoker ? "joker-big" : "joker-small");
+        return `
+            <div class="${classes.filter(Boolean).join(" ")}" data-suit="" data-rank="${escapeHtml(rank)}">
+                <div class="card-corner top-left">
+                    <span class="card-rank">${cornerLabel}</span>
+                    <span class="card-suit">${crown}</span>
+                </div>
+                <div class="card-center">
+                    <div class="joker-center-mark">${crown}</div>
+                    <div class="joker-center-rank">${escapeHtml(rank)}</div>
+                    <div class="joker-center-label">JOKER</div>
+                </div>
+                <div class="card-corner bottom-right">
+                    <span class="card-rank">${cornerLabel}</span>
+                    <span class="card-suit">${crown}</span>
+                </div>
+                <div class="joker-accent"></div>
+            </div>
+        `;
+    }
+
+    const rankClass = rank.length > 1 ? "card-rank wide-rank" : "card-rank";
+    return `
+        <div class="${classes.filter(Boolean).join(" ")}" data-suit="${escapeHtml(suit)}" data-rank="${escapeHtml(rank)}">
+            <div class="card-corner top-left">
+                <span class="${rankClass}">${escapeHtml(rank)}</span>
+                <span class="card-suit">${escapeHtml(suit)}</span>
+            </div>
+            <div class="card-center">
+                <div class="card-center-suit">${escapeHtml(suit)}</div>
+                <div class="card-center-rank">${escapeHtml(rank)}</div>
+            </div>
+            <div class="card-corner bottom-right">
+                <span class="${rankClass}">${escapeHtml(rank)}</span>
+                <span class="card-suit">${escapeHtml(suit)}</span>
+            </div>
+        </div>
+    `;
+}
+function waitMs(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+}
+function nextFrame() {
+    return new Promise(resolve => requestAnimationFrame(() => resolve()));
+}
+function applyActionButtons() {
+    const animationLocked = activeCardAnimations > 0;
+    const shouldLock = animationLocked || gameIsPaused || desiredPlayDisabled || !isConnected || isSessionShadowed;
+    const shouldLockPass = animationLocked || gameIsPaused || desiredPassDisabled || !isConnected || isSessionShadowed;
+    $("#play-button").prop("disabled", shouldLock);
+    $("#pass-button").prop("disabled", shouldLockPass);
+}
+function beginCardAnimation() {
+    activeCardAnimations += 1;
+    applyActionButtons();
+}
+function endCardAnimation() {
+    activeCardAnimations = Math.max(0, activeCardAnimations - 1);
+    applyActionButtons();
+}
+function markHandAreaAnimating(isAnimating) {
+    $(".hand-area").toggleClass("is-drawing", isAnimating);
+}
+function setRecentAction(text) {
+    recentActionText = text;
+    $("#recentActionText").text(text);
+}
+function updateGameMeta(roomData = null) {
+    const roomId = roomData?.room_id || gameRoomInfo?.room_id || currentRoom || "--";
+    const players = roomData?.players || gamePlayers;
+    const maxPlayers = roomData?.max_players || gameRoomInfo?.max_players || players.length || 0;
+    const onlineCount = Number(roomData?.online_count ?? gameRoomInfo?.online_count ?? players.filter(player => player.is_online !== false).length);
+    $("#gameRoomId").text(roomId);
+    $("#gamePlayerCountStat").text(maxPlayers ? `${onlineCount}/${players.length}` : `${onlineCount}`);
+}
+function renderGamePlayers() {
+    const $container = $("#gamePlayersBar");
+    if (!$container.length) return;
+    if (!gamePlayers.length) {
+        $container.html('<div class="text-white-50 small">等待玩家进入对局...</div>');
+        return;
+    }
+
+    const html = gamePlayers.map(player => {
+        const tags = [];
+        if (player.isOwner) tags.push('<span class="game-player-tag is-owner">房主</span>');
+        if (player.id === myPlayerID) tags.push('<span class="game-player-tag is-self">你</span>');
+        if (player.id === currentTurnPlayerId) tags.push('<span class="game-player-tag is-current">当前行动</span>');
+        if (player.is_online) {
+            tags.push('<span class="game-player-tag is-online">在线</span>');
+        }
+        if (!player.is_online) tags.push(`<span class="game-player-tag is-offline">离线重连中 ${formatGraceSeconds(player.grace_remaining_seconds)}</span>`);
+
+        return `
+            <div class="game-player-item ${player.id === myPlayerID ? "is-self" : ""} ${player.id === currentTurnPlayerId ? "is-current" : ""} ${player.is_online ? "" : "is-offline"}">
+                <div class="game-player-main">
+                    <i class="fas fa-user-circle fa-lg ${player.is_online ? (player.id === currentTurnPlayerId ? "text-warning" : "text-white-50") : "text-secondary"}"></i>
+                    <div class="game-player-name">${escapeHtml(player.name)}</div>
+                </div>
+                <div class="game-player-tags">${tags.join("")}</div>
+            </div>
+        `;
+    }).join("");
+
+    $container.html(html);
+}
+function syncGamePlayers(roomData = null) {
+    const offlinePlayersMap = buildOfflinePlayersMap(roomData);
+    const sourcePlayers = roomData?.players || gameRoomInfo?.players || [];
+    gamePlayers = sourcePlayers.map(player => ({
+        id: player.id,
+        name: player.name,
+        isOwner: Boolean(player.isOwner || player.id === roomData?.owner_id || player.id === gameRoomInfo?.owner_id),
+        is_online: player.is_online !== false,
+        grace_remaining_seconds: offlinePlayersMap[player.id]?.grace_remaining_seconds || 0,
+    }));
+    renderGamePlayers();
+    updateGameMeta(roomData);
+}
+function setGameStage(text) {
+    $("#gameStageBadge").text(text);
+}
+function setTurnStatus(text, subtext = "", tone = "is-waiting") {
+    $("#turnStatusText").text(text);
+    $("#turnStatusSubtext").text(subtext);
+    $("#turnStatusBanner")
+        .removeClass("is-self is-waiting is-event is-finished is-paused")
+        .addClass(tone)
+        .text(text);
+    $("#actionControlsHint")
+        .removeClass("is-self is-waiting is-event is-finished is-paused")
+        .addClass(tone);
+    $("#actionControlsTitle").text(text);
+    $("#actionControlsSubtext").text(subtext || text);
+    $("#turnHintText span").text(subtext || text);
+}
+function focusCurrentTurn(playerId, playerName, isSelfTurn, options = {}) {
+    currentCanPass = isSelfTurn ? Boolean(options.canPass) : false;
+    currentTurnPlayerId = playerId;
+    renderGamePlayers();
+    if (gameIsPaused) {
+        togglePlayButton(true);
+        togglePassButton(true);
+        return;
+    }
+    if (isSelfTurn) {
+        setTurnStatus("轮到你出牌", "请从手牌中选择要打出的牌。", "is-self");
+        setRecentAction("你现在可以出牌。");
+        togglePlayButton(false);
+        togglePassButton(!currentCanPass);
+    } else {
+        setTurnStatus(`等待 ${playerName} 出牌`, "观察场上牌面，等待对手动作。", "is-waiting");
+        setRecentAction(`当前由 ${playerName} 行动。`);
+        togglePlayButton(true);
+        togglePassButton(true);
+    }
+}
+function restoreTurnStateAfterPause() {
+    if (!currentTurnPlayerId) {
+        setTurnStatus("等待玩家行动", "系统正在同步当前牌桌状态。", "is-waiting");
+        togglePlayButton(true);
+        togglePassButton(true);
+        return;
+    }
+    focusCurrentTurn(
+        currentTurnPlayerId,
+        findPlayerNameById(currentTurnPlayerId),
+        currentTurnPlayerId === myPlayerID,
+        { canPass: currentCanPass }
+    );
+}
+function updateGamePauseBanner(roomData = null) {
+    const $banner = $("#gamePauseBanner");
+    const offlinePlayers = roomData?.offline_players || gameRoomInfo?.offline_players || [];
+    if (!gameIsPaused || !offlinePlayers.length) {
+        $banner.removeClass("is-active");
+        return;
+    }
+    const waitingNames = offlinePlayers.map(player => `${player.name}（${formatGraceSeconds(player.grace_remaining_seconds)}）`).join("、");
+    $("#gamePauseTitle").text("牌局已暂停");
+    $("#gamePauseCopy").text(`正在等待 ${waitingNames} 重连，恢复前所有出牌和过牌操作都会被锁定。`);
+    $banner.addClass("is-active");
+}
+function setGamePaused(paused, reason = null, roomData = null) {
+    gameIsPaused = Boolean(paused);
+    gamePauseReason = reason || roomData?.pause_reason || null;
+    if (roomData) {
+        gameRoomInfo = roomData;
+        syncGamePlayers(roomData);
+    }
+    updateGamePauseBanner(roomData);
+    if (gameIsPaused) {
+        const offlinePlayers = roomData?.offline_players || gameRoomInfo?.offline_players || [];
+        const waitingName = offlinePlayers.length ? offlinePlayers.map(player => player.name).join("、") : "其他玩家";
+        const remaining = offlinePlayers.length
+            ? Math.max(...offlinePlayers.map(player => Number(player.grace_remaining_seconds) || 0))
+            : 0;
+        setGameStage("暂停中");
+        setTurnStatus(
+            `牌局已暂停，等待 ${waitingName} 重连`,
+            remaining ? `保席剩余约 ${formatGraceSeconds(remaining)}，恢复前无法操作。` : "等待玩家恢复连接后继续。",
+            "is-paused"
+        );
+        setRecentAction(`牌局暂停中，等待 ${waitingName} 重连。`);
+        togglePlayButton(true);
+        togglePassButton(true);
+    } else {
+        setGameStage("进行中");
+        restoreTurnStateAfterPause();
+    }
+    maybeShowSoloWaitModal(roomData || gameRoomInfo);
+    applyActionButtons();
+}
+function resetGameState() {
+    selectedCards = [];
+    selectedCardsInfo = [];
+    hands = [];
+    gameFirstPlayer = null;
+    gameRoomInfo = null;
+    gamePlayers = [];
+    currentTurnPlayerId = null;
+    recentActionText = "等待玩家行动";
+    activeCardAnimations = 0;
+    desiredPlayDisabled = true;
+    desiredPassDisabled = true;
+    currentCanPass = false;
+    gameIsPaused = false;
+    gamePauseReason = null;
+    pauseState = null;
+    singleOnlinePromptDismissed = false;
+    $("#hand-cards").empty();
+    $("#play-cards-area").empty();
+    setGameStage("未开始");
+    setTurnStatus("等待对局开始", "玩家进入房间并开始游戏后，这里会显示谁在行动。", "is-waiting");
+    setRecentAction("等待玩家行动");
+    renderGamePlayers();
+    updateGameMeta();
+    applyActionButtons();
+    markHandAreaAnimating(false);
+    updateGamePauseBanner();
+    hideSoloWaitModal();
+}
+async function animateCardFlight(cardData, $targetCard, durationMs = 340) {
+    const deck = document.getElementById("deck-anchor");
+    if (!deck || !$targetCard.length) {
+        $targetCard.css({ visibility: "visible", opacity: 1, transform: "translateY(0) scale(1)" });
+        return;
+    }
+
+    const deckRect = deck.getBoundingClientRect();
+    const targetRect = $targetCard[0].getBoundingClientRect();
+    const startScale = Math.max(0.54, Math.min(0.82, deckRect.width / Math.max(targetRect.width, 1)));
+    const rotateStart = `${Math.random() * 10 - 5}deg`;
+
+    const $flightCard = $(buildCardHtml(cardData, "flying-card"));
+    $flightCard.css({
+        position: "fixed",
+        left: `${deckRect.left}px`,
+        top: `${deckRect.top}px`,
+        width: `${targetRect.width}px`,
+        height: `${targetRect.height}px`,
+        opacity: 0.92,
+        transform: `translate(0px, 0px) scale(${startScale}) rotate(${rotateStart})`,
+        transformOrigin: "top left",
+        transition: `transform ${durationMs}ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity ${durationMs}ms ease`,
+    });
+    $("body").append($flightCard);
+
+    await nextFrame();
+    $flightCard.css({
+        transform: `translate(${targetRect.left - deckRect.left}px, ${targetRect.top - deckRect.top}px) scale(1) rotate(0deg)`,
+        opacity: 1,
+    });
+
+    await waitMs(durationMs);
+    $targetCard.css({ visibility: "visible", opacity: 1, transform: "translateY(0) scale(1)" });
+    $flightCard.remove();
+}
+async function animateCardsIntoHand(cardDatas, options = {}) {
+    const {
+        staggerMs = 80,
+        durationMs = 340,
+        highlight = false,
+    } = options;
+
+    if (!Array.isArray(cardDatas) || !cardDatas.length) return [];
+
+    beginCardAnimation();
+    if (highlight) markHandAreaAnimating(true);
+
+    const createdCards = [];
+    try {
+        for (let index = 0; index < cardDatas.length; index++) {
+            const cardData = cardDatas[index];
+            const card = new Card(cardData.suit, cardData.rank);
+            card.$element = $(buildCardHtml({ suit: card.suit, rank: card.rank }));
+            card.$element.css({
+                visibility: "hidden",
+                opacity: 0,
+                transform: "translateY(16px) scale(0.96)",
+            });
+            $("#hand-cards").append(card.$element);
+            if (card.isInHand) {
+                card.$element.on("click", () => card.toggleSelect());
+            }
+            hands.push(card);
+            createdCards.push(card);
+            updateHandCount();
+            await animateCardFlight(cardData, card.$element, durationMs);
+            if (index < cardDatas.length - 1) {
+                await waitMs(staggerMs);
+            }
+        }
+    } finally {
+        if (highlight) {
+            await waitMs(120);
+            markHandAreaAnimating(false);
+        }
+        endCardAnimation();
+    }
+
+    return createdCards;
+}
+function buildOpponentSourceRects(targetRects) {
+    const playArea = document.getElementById("play-cards-area");
+    if (!playArea) return [];
+
+    const areaRect = playArea.getBoundingClientRect();
+    return targetRects.map((targetRect, index, arr) => {
+        const offset = (index - (arr.length - 1) / 2) * Math.min(28, targetRect.width * 0.35);
+        return {
+            left: areaRect.left + areaRect.width / 2 - targetRect.width / 2 + offset,
+            top: areaRect.top - targetRect.height * 0.95,
+            width: targetRect.width,
+            height: targetRect.height,
+        };
+    });
+}
+async function animateCardsToPlayArea(cardDatas, options = {}) {
+    const {
+        source = "self",
+        sourceElements = [],
+        durationMs = 300,
+        staggerMs = 65,
+    } = options;
+
+    if (!Array.isArray(cardDatas) || !cardDatas.length) return [];
+
+    const $area = $("#play-cards-area");
+    if (!$area.length) return [];
+
+    beginCardAnimation();
+    try {
+        $area.empty();
+        const targetCards = cardDatas.map(cardData => {
+            const $card = $(buildCardHtml(cardData, "played-card"));
+            $card.css({
+                visibility: "hidden",
+                opacity: 0,
+                transform: "translateY(14px) scale(0.96)",
+            });
+            $area.append($card);
+            return $card;
+        });
+
+        await nextFrame();
+        const targetRects = targetCards.map($card => $card[0].getBoundingClientRect());
+        const sourceRects = source === "self"
+            ? sourceElements.map($el => $el?.[0]?.getBoundingClientRect?.() || null)
+            : buildOpponentSourceRects(targetRects);
+
+        const animations = cardDatas.map((cardData, index) => (async () => {
+            const $targetCard = targetCards[index];
+            const targetRect = targetRects[index];
+            const sourceRect = sourceRects[index];
+
+            if (!$targetCard.length || !targetRect || !sourceRect) {
+                $targetCard.css({ visibility: "visible", opacity: 1, transform: "translateY(0) scale(1)" });
+                return;
+            }
+
+            const startScale = source === "self"
+                ? 1
+                : Math.max(0.74, Math.min(0.9, sourceRect.width / Math.max(targetRect.width, 1)));
+            const startRotate = source === "self"
+                ? `${(index - (cardDatas.length - 1) / 2) * 4}deg`
+                : `${(index - (cardDatas.length - 1) / 2) * 8}deg`;
+            const endRotate = source === "self" ? "0deg" : `${(index - (cardDatas.length - 1) / 2) * 1.5}deg`;
+            const $flightCard = $(buildCardHtml(cardData, "flying-card"));
+
+            $flightCard.css({
+                position: "fixed",
+                left: `${sourceRect.left}px`,
+                top: `${sourceRect.top}px`,
+                width: `${targetRect.width}px`,
+                height: `${targetRect.height}px`,
+                opacity: source === "self" ? 0.98 : 0.94,
+                transform: `translate(0px, 0px) scale(${startScale}) rotate(${startRotate})`,
+                transformOrigin: "top left",
+                transition: `transform ${durationMs}ms cubic-bezier(0.2, 0.85, 0.2, 1), opacity ${durationMs}ms ease`,
+            });
+            $("body").append($flightCard);
+
+            if (source === "self" && sourceElements[index]?.length) {
+                sourceElements[index].css({
+                    opacity: 0.16,
+                    transform: "translateY(6px) scale(0.96)",
+                    transition: `opacity ${durationMs}ms ease, transform ${durationMs}ms ease`,
+                });
+            }
+
+            await waitMs(index * staggerMs);
+            await nextFrame();
+            $flightCard.css({
+                transform: `translate(${targetRect.left - sourceRect.left}px, ${targetRect.top - sourceRect.top}px) scale(1) rotate(${endRotate})`,
+                opacity: 1,
+            });
+
+            await waitMs(durationMs);
+            $targetCard.css({ visibility: "visible", opacity: 1, transform: "translateY(0) scale(1)" });
+            $flightCard.remove();
+        })());
+
+        await Promise.all(animations);
+        return targetCards;
+    } finally {
+        endCardAnimation();
+    }
+}
+// Card 类（简化，保留关键方法）
+class Card {
+    constructor(suit, rank) {
+        this.suit = suit;
+        this.rank = rank;
+        this.form = `${this.suit || ""}${this.rank}`;
+        this.$element = null;
+        this.isSelected = false;
+        this.isInHand = true;
+    }
+    render() {
+        this.$element = $(buildCardHtml({ suit: this.suit, rank: this.rank }));
+        $("#hand-cards").append(this.$element);
+        if (this.isInHand) {
+            this.$element.on("click", () => this.toggleSelect());
+        }
+        return this.$element;
+    }
+    toggleSelect() {
+        if (!this.isInHand) return;
+        this.isSelected = !this.isSelected;
+        this.$element.toggleClass("selected-card", this.isSelected);
+        log(PLAYER, `${this.isSelected ? "选中" : "取消选中"} ${this.form}`);
+        updateSelectedCards();
+    }
+}
+// Room 类（前端展示）
+class Room {
+    constructor(data) {
+        this.name = data.roomName;
+        this.id = data.room_id;
+        this.status = data.status;
+        this.ownerId = data.owner_id;
+        this.ownerName = data.owner_name;
+        this.players = data.currentPlayers;
+        this.maxPlayers = data.maxPlayers;
+        this.$element = null;
+    }
+    render() {
+        const container = $("#roomListContainer");
+        if (!container.length) return;
+        let statusBadge = this.status === "waiting" ? "success" : (this.status === "playing" ? "danger" : "warning");
+        this.$element = $(`
+            <div class="room-item d-flex justify-content-between align-items-center flex-wrap">
+                <div class="flex-grow-1">
+                    <h6 class="mb-1 text-gold"><i class="fas fa-gamepad me-2"></i>${escapeHtml(this.name)}</h6>
+                    <div class="small text-white-50">房主: ${escapeHtml(this.ownerName)} | 人数: ${this.players}/${this.maxPlayers}</div>
+                    <span class="badge bg-${statusBadge} mt-1">${this.status}</span>
+                </div>
+                <button class="btn btn-outline-gold btn-sm join-room-btn mt-2 mt-sm-0" data-roomid="${this.id}" data-roomname="${this.name}" data-owner="${this.ownerName}" ${this.status === "playing" ? "disabled" : ""}>
+                    ${this.status === "playing" ? "对局中" : "加入房间"} <i class="fas fa-arrow-right ms-1"></i>
+                </button>
+            </div>
+        `);
+        container.append(this.$element);
+    }
+}
+function goBackToLobby(options = {}) {
+    const {
+        clearContext = false,
+        resetGame = true,
+        message = "",
+        requestRooms = true,
+    } = options;
+    if (clearContext) clearActiveSessionContext();
+    stopRoomProbeWindow();
+    hideSoloWaitModal();
+    if (resetGame) resetGameState();
+    currentRoom = null;
+    showView("lobbyView");
+    syncHeartbeatLoop();
+    if (message) addSystemMsg(message);
+    if (requestRooms && socket && isConnected) {
+        socket.emit("get_rooms");
+    }
+}
+function handleResumeProbeResult(data) {
+    if (resumePromptOpen || isSessionShadowed) return;
+    if (data.found && data.can_resume) {
+        resumePromptOpen = true;
+        const scopeName = data.scope === "game" ? "牌局" : "房间";
+        const accepted = window.confirm(
+            `检测到你上次还在「${data.room_name || data.room_id}」${scopeName}中，是否回归？`
+        );
+        resumePromptOpen = false;
+        if (accepted) {
+            if (!requireSocket("恢复原会话")) return;
+            socket.emit("resume_session", { room_id: data.room_id, scope: data.scope });
+        } else {
+            clearActiveSessionContext();
+            if (!requireSocket("放弃回归")) return;
+            socket.emit("discard_resume_candidate", { room_id: data.room_id, scope: data.scope });
+        }
+        return;
+    }
+    if (getActiveSessionContext()) {
+        clearActiveSessionContext();
+        addSystemMsg("[SYS] 原房间或牌局已不存在，已返回大厅。");
+        if (currentRoom) {
+            goBackToLobby({ clearContext: false, requestRooms: true });
+        }
+    }
+}
+function handleSessionInvalidation(data = {}) {
+    const shouldClearContext = data.clear_context !== false;
+    isSessionShadowed = false;
+    goBackToLobby({
+        clearContext: shouldClearContext,
+        message: `[SYS] ${data.message || "当前房间或牌局已失效，已返回大厅。"}`,
+        requestRooms: true,
+    });
+}
+// ============================================================
+// Socket.IO 事件处理
+// ============================================================
+function initSocket(serverUrl = null) {
+    if (socket) socket.disconnect();
+    initPlayerInfo();
+    const url = serverUrl || window.location.origin;
+    socket = io(url, {
+        query: { player_id: myPlayerID, player_name: myPlayerName }
+    });
+    handleSocketEvents();
+}
+function handleSocketEvents() {
+    if (!socket) return;
+    socket.on("connect", () => {
+        isConnected = true;
+        log(INFO, "连接服务器成功！", "connect");
+        addSystemMsg("[SYS] 连接服务器成功！");
+        addSystemMsg(`你好！ ${myPlayerName}!`);
+        updateConnectionStatus(true);
+        syncHeartbeatLoop();
+        const resumeContext = getActiveSessionContext();
+        if (resumeContext) {
+            socket.emit("probe_resume_state", {
+                room_id: resumeContext.room_id,
+                scope: resumeContext.scope,
+            });
+        } else if ($("#lobbyView").hasClass("active")) {
+            socket.emit("get_rooms");
+        } else if ($("#roomView").hasClass("active") && currentRoom) {
+            socket.emit("get_room_info", { room_id: currentRoom });
+        }
+    });
+    socket.on("connect_error", (error) => {
+        isConnected = false;
+        stopHeartbeatLoop();
+        stopRoomProbeWindow();
+        log(ERROR, `连接错误: ${error.message}`, "connect_error");
+        addSystemMsg(`[ERROR] 连接服务器失败: ${error.message}`);
+        updateConnectionStatus(false, error.message);
+    });
+    socket.on("disconnect", (reason) => {
+        isConnected = false;
+        log(INFO, `断开连接: ${reason}`, "disconnect");
+        updateConnectionStatus(false, reason);
+        addSystemMsg(`[SYS] 连接断开: ${reason}`);
+        stopHeartbeatLoop();
+        stopRoomProbeWindow();
+        hideSoloWaitModal();
+    });
+    socket.on("resume_probe_result", (data) => {
+        log(RECEIVE, `会话恢复探测结果: ${JSON.stringify(data)}`, "resume_probe_result");
+        handleResumeProbeResult(data);
+    });
+    socket.on("game_restore", (data) => {
+        log(RECEIVE, "恢复原牌局", "game_restore");
+        currentRoom = data.room?.room_id || currentRoom;
+        showView("gameView");
+        restoreGamePageWithData(data);
+        syncActiveSessionContext("game");
+        startRoomProbeWindow("game");
+        syncHeartbeatLoop();
+        addSystemMsg("[SYS] 已恢复到原牌局。");
+    });
+    socket.on("player_presence_changed", (data) => {
+        log(RECEIVE, "玩家在线状态变更", "player_presence_changed");
+        const roomData = data.room;
+        if (!roomData) return;
+        if (currentRoom && String(roomData.room_id) !== String(currentRoom)) return;
+        updateRoomUI(roomData);
+        if ($("#gameView").hasClass("active")) {
+            gameRoomInfo = roomData;
+            syncGamePlayers(roomData);
+            if (roomData.paused) {
+                setGamePaused(true, roomData.pause_reason, roomData);
+            } else if (gameIsPaused) {
+                setGamePaused(false, roomData.pause_reason, roomData);
+            }
+        }
+    });
+    socket.on("game_suspended", (data) => {
+        log(RECEIVE, "牌局暂停", "game_suspended");
+        const roomData = data.room;
+        if (roomData) {
+            gameRoomInfo = roomData;
+            syncGamePlayers(roomData);
+        }
+        const pauseSignature = JSON.stringify({
+            reason: data.reason || roomData?.pause_reason || "player_offline",
+            players: (data.offline_players || []).map(player => `${player.id}:${player.grace_remaining_seconds}`),
+        });
+        if (pauseState !== pauseSignature) {
+            addSystemMsg(`[SYS] 牌局已暂停：${(data.offline_players || []).map(player => player.name).join("、") || "有玩家"} 离线重连中`);
+            pauseState = pauseSignature;
+        }
+        setGamePaused(true, data.reason, roomData || gameRoomInfo);
+    });
+    socket.on("game_resumed", (data) => {
+        log(RECEIVE, "牌局恢复", "game_resumed");
+        const roomData = data.room;
+        if (roomData) {
+            gameRoomInfo = roomData;
+            syncGamePlayers(roomData);
+        }
+        pauseState = null;
+        addSystemMsg("[SYS] 所有玩家已恢复连接，牌局继续。");
+        setGamePaused(false, null, roomData || gameRoomInfo);
+    });
+    socket.on("session_replaced", (data) => {
+        log(RECEIVE, "当前页面会话已被新页面接管", "session_replaced");
+        isSessionShadowed = true;
+        isConnected = false;
+        addSystemMsg(`[SYS] ${data.message || "该会话已被新的页面接管。"}`);
+        stopHeartbeatLoop();
+        stopRoomProbeWindow();
+        hideSoloWaitModal();
+        resetGameState();
+        currentRoom = null;
+        showView("lobbyView");
+        updateConnectionStatus(false, "已被新页面接管");
+        if (socket) socket.disconnect();
+    });
+    socket.on("session_invalidated", (data) => {
+        log(RECEIVE, `会话已失效: ${data.reason}`, "session_invalidated");
+        handleSessionInvalidation(data);
+    });
+    // 大厅相关
+    socket.on("render_rooms", (response) => {
+        log(RECEIVE, `收到房间列表数据`, "render_rooms");
+        rooms = [];
+        if (response.rooms && response.rooms.length) {
+            for (let r of response.rooms) {
+                const roomData = {
+                    room_id: r.room_id,
+                    roomName: r.room_name,
+                    status: "waiting",
+                    owner_id: null,
+                    owner_name: r.owner_name,
+                    currentPlayers: r.players,
+                    maxPlayers: r.max_players
+                };
+                const room = new Room(roomData);
+                rooms.push(room);
+            }
+        }
+        renderRooms();
+    });
+    socket.on("room_created", (response) => {
+        log(RECEIVE, `房间创建成功: ${JSON.stringify(response)}`, "room_created");
+        if (response.success) {
+            addSystemMsg(`房间 "${response.room_name}" 创建成功！`);
+            currentRoom = response.room_id;
+            setActiveSessionContext(response.room_id, "room");
+            showView("roomView");
+            startRoomProbeWindow("room");
+            syncHeartbeatLoop();
+            // 请求房间详情
+            socket.emit("get_room_info", { room_id: response.room_id });
+        } else {
+            addSystemMsg(`[ERROR] 创建房间失败: ${response.message}`);
+        }
+    });
+    socket.on("room_joined", (response) => {
+        log(RECEIVE, `加入房间成功: ${JSON.stringify(response)}`, "room_joined");
+        if (response.success) {
+            addSystemMsg(`成功加入房间 ${response.room_name}！`);
+            currentRoom = response.room_id;
+            setActiveSessionContext(response.room_id, "room");
+            showView("roomView");
+            startRoomProbeWindow("room");
+            syncHeartbeatLoop();
+            socket.emit("get_room_info", { room_id: response.room_id });
+        } else {
+            addSystemMsg(`[ERROR] 加入房间失败: ${response.message}`);
+        }
+    });
+    socket.on("room_update", (data) => {
+        log(RECEIVE, `房间信息更新`, "room_update");
+        updateRoomUI(data);
+        if ($("#gameView").hasClass("active")) {
+            gameRoomInfo = data;
+            syncGamePlayers(data);
+            if (data.paused) {
+                setGamePaused(true, data.pause_reason, data);
+            } else if (gameIsPaused) {
+                setGamePaused(false, data.pause_reason, data);
+            }
+        }
+    });
+    socket.on("room_info", (response) => {
+        log(RECEIVE, `收到房间详细信息`, "room_info");
+        if (response.success) {
+            updateRoomUI(response);
+            if (response.restored) {
+                setActiveSessionContext(response.room_id, "room");
+                showView("roomView");
+                startRoomProbeWindow("room");
+                addSystemMsg("[SYS] 已恢复到原房间。");
+            }
+        } else {
+            addSystemMsg(`[ERROR] 获取房间信息失败: ${response.message}`);
+        }
+    });
+    socket.on("chat_message", (data) => {
+        log(RECEIVE, `收到聊天消息: ${data.sender_name}: ${data.message}`, "chat_message");
+        addChatMessage(data.sender_name, data.message, data.timestamp);
+    });
+    socket.on("leave_room_success", (data) => {
+        log(RECEIVE, `离开房间成功`, "leave_room_success");
+        clearActiveSessionContext();
+        resetGameState();
+        currentRoom = null;
+        showView("lobbyView");
+        syncHeartbeatLoop();
+        socket.emit("get_rooms");
+    });
+    // 游戏相关
+    socket.on("game_start", async (data) => {
+        log(RECEIVE, `游戏开始`, "game_start");
+        // 存储游戏数据，然后切换到游戏视图
+        gameFirstPlayer = data.first_player;
+        gameRoomInfo = data.room;
+        currentRoom = data.room?.room_id || currentRoom;
+        setActiveSessionContext(currentRoom, "game");
+        showView("gameView");
+        await initGamePageWithData(data);
+        startRoomProbeWindow("game");
+        syncHeartbeatLoop();
+    });
+    socket.on("play_cards_result", async (response) => {
+        if (response.success) {
+            log(SUCCESS, `出牌成功`, "play_cards_result");
+            await playSelectedCards();
+        } else {
+            log(ERROR, `${response.message}`, "play_cards_result");
+            addSystemMsg(`[ERROR] ${response.message}`);
+            clearSelectedCards();
+        }
+    });
+    socket.on("opponent_played", async (data) => {
+        log(RECEIVE, `对手出牌: ${data.player_name}`, "opponent_played");
+        addSystemMsg(`[GAME] ${data.player_name} 打出: ${data.cards.map(c => `${c.suit || ""}${c.rank}`).join(", ")}`);
+        setRecentAction(`${data.player_name} 打出了 ${data.cards.map(c => `${c.suit || ""}${c.rank}`).join("、")}`);
+        setTurnStatus(`${data.player_name} 已出牌`, "等待下一位玩家动作。", "is-event");
+        await displayOpponentCards(data.cards);
+    });
+    socket.on("turn_changed", (data) => {
+        log(RECEIVE, `回合变更: ${data.next_player.name}`, "turn_changed");
+        addSystemMsg(`[GAME] 轮到 ${data.next_player.name} 出牌`);
+        focusCurrentTurn(data.next_player.id, data.next_player.name, data.next_player.id === myPlayerID, { canPass: data.next_player.id === myPlayerID });
+    });
+    socket.on("player_passed", (data) => {
+        log(RECEIVE, `玩家过牌: ${data.player_name}`, "player_passed");
+        addSystemMsg(`[GAME] ${data.player_name} 选择了过牌`);
+        setTurnStatus(`${data.player_name} 刚刚过牌`, "系统正在切换到下一位玩家。", "is-event");
+        setRecentAction(`${data.player_name} 选择了过牌。`);
+    });
+    socket.on("round_end", (data) => {
+        log(RECEIVE, `小轮结束`, "round_end");
+        addSystemMsg(`[GAME] 本轮结束，${data.winner_name || data.winner} 获得 ${data.loot} 张战利品`);
+        setGameStage("小轮结算");
+        setTurnStatus(`本轮结束：${data.winner_name || data.winner} 获得 ${data.loot} 张`, "等待系统补牌并开启下一轮。", "is-event");
+        setRecentAction(`${data.winner_name || data.winner} 收下了本轮 ${data.loot} 张战利品。`);
+        $("#play-cards-area").empty();
+    });
+    socket.on("new_round", (data) => {
+        log(RECEIVE, `新的一轮`, "new_round");
+        addSystemMsg(`[GAME] 新的一轮开始，先手是 ${data.first_player_name || data.first_player}`);
+        setGameStage("新一轮");
+        focusCurrentTurn(data.first_player, data.first_player_name || data.first_player, data.first_player === myPlayerID, { canPass: false });
+        $("#play-cards-area").empty();
+    });
+    socket.on("draw_cards", async (data) => {
+        log(RECEIVE, `补牌`, "draw_cards");
+        await animateCardsIntoHand(data.cards, { staggerMs: 70, durationMs: 280, highlight: true });
+        addSystemMsg(`[GAME] 补发 ${data.cards.length} 张牌`);
+        setRecentAction(`你补了 ${data.cards.length} 张牌。`);
+    });
+    socket.on("game_over", (data) => {
+        log(RECEIVE, `游戏结束`, "game_over");
+        const winnerName = data.winner?.name || "无人";
+        const reasonTextMap = {
+            normal: `游戏结束：${winnerName} 获胜`,
+            player_left: "有玩家主动离开，本局已取消",
+            offline_timeout: "有玩家超时未重连，本局已取消",
+            abandoned: "最后在线玩家退出，本局已取消",
+        };
+        const reasonText = reasonTextMap[data.reason] || `游戏结束：${winnerName} 获胜`;
+        addSystemMsg(`[GAME] ${reasonText}`);
+        setGameStage("已结束");
+        setTurnStatus(reasonText, "稍后将返回房间准备界面。", "is-finished");
+        setRecentAction(reasonText);
+        setTimeout(() => {
+            resetGameState();
+            if (data.room?.room_id) {
+                currentRoom = data.room.room_id;
+                updateRoomUI(data.room);
+                showView("roomView");
+                setActiveSessionContext(currentRoom, "room");
+                startRoomProbeWindow("room");
+                if (currentRoom) {
+                    socket.emit("get_room_info", { room_id: currentRoom });
+                }
+            } else {
+                clearActiveSessionContext();
+                currentRoom = null;
+                showView("lobbyView");
+                socket.emit("get_rooms");
+            }
+        }, 1200);
+    });
+    socket.on("error", (data) => {
+        log(ERROR, data.message, "error");
+        addSystemMsg(`[ERROR] ${data.message}`);
+    });
+}
+// 大厅渲染
+function renderRooms() {
+    const container = $("#roomListContainer");
+    if (!container.length) return;
+    container.empty();
+    rooms.forEach(room => room.render());
+    $(".join-room-btn").off("click").on("click", function() {
+        const roomId = $(this).data("roomid");
+        socket.emit("join_room", { room_id: roomId });
+    });
+}
+function refreshRoomList() {
+    if (!requireSocket("刷新房间列表")) return;
+    socket.emit("get_rooms");
+}
+function handleCreateRoom() {
+    const roomName = $("#roomNameInput").val();
+    const maxPlayers = $("#maxPlayersSelect").val();
+    if (!roomName.trim()) {
+        addSystemMsg("[ERROR] 房间名称不能为空");
+        return;
+    }
+    if (!requireSocket("创建房间")) return;
+    socket.emit("create_room", { name: roomName, max_players: parseInt(maxPlayers,10) });
+    $("#createRoomModal").modal("hide");
+}
+// 房间UI更新
+function updateRoomUI(data) {
+    currentRoom = data.room_id;
+    $("#roomNameDisplay").text(data.room_name);
+    $("#roomIdDisplay").text(data.room_id);
+    $("#roomOwnerDisplay").text(data.owner_name);
+    $("#playerCountDisplay").text(`${data.players.length}/${data.max_players}`);
+    $("#roomStatusBadge").text((data.offline_players || []).length ? "重连中" : (data.status === "waiting" ? "等待中" : "对局中"));
+    updatePlayersList(data.players, data.owner_id, data.offline_players || []);
+    updateStartButtonState(data);
+    if ($("#roomView").hasClass("active")) {
+        syncActiveSessionContext(data.status === "playing" ? "game" : "room");
+    }
+    syncHeartbeatLoop();
+}
+function updatePlayersList(players, ownerId, offlinePlayers = []) {
+    const container = $("#playersListContainer");
+    if (!players.length) {
+        container.html('<div class="col-12 text-center text-white-50">暂无玩家，等待加入...</div>');
+        return;
+    }
+    let html = "";
+    const offlineMap = offlinePlayers.reduce((acc, player) => {
+        acc[player.id] = player;
+        return acc;
+    }, {});
+    players.forEach(player => {
+        const isCurrent = (player.id === myPlayerID);
+        const readyClass = player.ready ? "ready" : "not-ready";
+        const readyText = player.ready ? "已准备" : "未准备";
+        const readyBadgeClass = player.ready ? "bg-success" : "bg-secondary";
+        const ownerIcon = (player.id === ownerId) ? '<i class="fas fa-crown text-warning ms-1"></i>' : "";
+        const offlineInfo = offlineMap[player.id];
+        const isOnline = player.is_online !== false;
+        const presenceText = isOnline ? "在线" : `离线重连中 ${formatGraceSeconds(offlineInfo?.grace_remaining_seconds || 0)}`;
+        const presenceClass = isOnline ? "is-online" : "is-offline";
+        html += `
+            <div class="col-md-6">
+                <div class="player-card ${readyClass} ${isOnline ? "" : "is-offline"}">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <div>
+                            <i class="fas fa-user-circle fa-2x text-gold me-2"></i>
+                            <strong class="text-white">${escapeHtml(player.name)}</strong> ${ownerIcon}
+                            ${isCurrent ? '<span class="badge bg-info ms-1">你</span>' : ""}
+                        </div>
+                        <span class="ready-badge ${readyBadgeClass}">${readyText}</span>
+                    </div>
+                    <div class="presence-detail">
+                        <span class="presence-badge ${presenceClass}">
+                            <i class="fas ${isOnline ? "fa-signal" : "fa-plug-circle-xmark"}"></i>
+                            ${presenceText}
+                        </span>
+                    </div>
+                </div>
+            </div>
+        `;
+    });
+    const maxPlayers = parseInt($("#playerCountDisplay").text().split("/")[1]);
+    const emptySlots = maxPlayers - players.length;
+    for (let i=0; i<emptySlots; i++) {
+        html += `<div class="col-md-6"><div class="player-card" style="opacity:0.6; border-left-color:#6c757d;"><div class="d-flex justify-content-between"><div><i class="fas fa-user-slash me-2"></i> 等待加入...</div></div></div></div>`;
+    }
+    container.html(html);
+}
+function updateStartButtonState(data) {
+    const currentPlayer = data.players.find(p => p.id === myPlayerID);
+    const isOwner = (currentPlayer && currentPlayer.id === data.owner_id);
+    const enoughPlayers = data.players.length >= 2;
+    const offlinePlayers = data.offline_players || [];
+    const hasOfflinePlayers = offlinePlayers.length > 0;
+    const otherPlayersReady = enoughPlayers && data.players
+        .filter(p => p.id !== data.owner_id)
+        .every(p => p.ready === true);
+    const canStart = isOwner && otherPlayersReady && data.status === "waiting" && !hasOfflinePlayers;
+    const $startButton = $("#startGameButton");
+    const $hint = $("#roomActionHint");
+    $startButton.prop("disabled", !canStart);
+
+    if (data.status !== "waiting") {
+        $startButton.html('<i class="fas fa-hourglass-half me-2"></i>对局进行中');
+        $hint.html('<i class="fas fa-info-circle"></i> 当前房间正在游戏中，等待本局结束后再开始新对局');
+    } else if (hasOfflinePlayers) {
+        const waitingNames = offlinePlayers.map(player => `${player.name}（${formatGraceSeconds(player.grace_remaining_seconds)}）`).join("、");
+        $startButton.html(isOwner ? '<i class="fas fa-plug-circle-xmark me-2"></i>等待玩家重连' : '<i class="fas fa-hourglass-half me-2"></i>等待房主开始');
+        $hint.html(`<i class="fas fa-info-circle"></i> 当前有玩家离线重连中：${escapeHtml(waitingNames)}，恢复前不能开局`);
+    } else if (!enoughPlayers) {
+        $startButton.html(isOwner ? '<i class="fas fa-user-plus me-2"></i>等待玩家加入' : '<i class="fas fa-hourglass-half me-2"></i>等待房主开始');
+        $hint.html('<i class="fas fa-info-circle"></i> 至少需要 2 名玩家才能开局');
+    } else if (isOwner) {
+        if (canStart) {
+            $startButton.html('<i class="fas fa-play me-2"></i>开始游戏');
+            $hint.html('<i class="fas fa-info-circle"></i> 其他玩家已准备，点击后将自动视为你已准备并立即开局');
+        } else {
+            $startButton.html('<i class="fas fa-hourglass-half me-2"></i>等待其他玩家准备');
+            $hint.html('<i class="fas fa-info-circle"></i> 房主可在其他玩家全部准备后直接开始游戏');
+        }
+    } else {
+        $startButton.html('<i class="fas fa-hourglass-half me-2"></i>等待房主开始');
+        $hint.html('<i class="fas fa-info-circle"></i> 房主将在所有玩家准备完成后开始游戏');
+    }
+
+    if (currentPlayer) {
+        const isReady = currentPlayer.ready;
+        $("#readyButton").html(isReady ? '<i class="fas fa-times-circle me-2"></i>取消准备' : '<i class="fas fa-check-circle me-2"></i>准备');
+        $("#readyButton").removeClass("btn-ready btn-secondary").addClass(isReady ? "btn-secondary" : "btn-ready");
+    }
+}
+function leaveRoom() {
+    if (confirm("确定要离开房间吗？")) {
+        if (!requireSocket("离开房间")) return;
+        socket.emit("leave_room");
+    }
+}
+function sendChatMessage() {
+    const msg = $("#chatInput").val().trim();
+    if (!msg) return;
+    if (!requireSocket("发送聊天")) return;
+    socket.emit("send_chat", { message: msg });
+    $("#chatInput").val("");
+}
+function clearChat() {
+    $("#chatMessages").html('<div class="chat-message system-msg"><i class="far fa-clock"></i> 聊天记录已清空</div>');
+}
+function addChatMessage(sender, message, timestamp = null, isSystem = false) {
+    const $container = $("#chatMessages");
+    const time = timestamp ? new Date(timestamp * 1000).toLocaleTimeString() : new Date().toLocaleTimeString();
+    let $msgDiv = $('<div class="chat-message"></div>');
+    if (isSystem) {
+        $msgDiv.html(`<i class="far fa-clock text-gold me-1"></i> <span class="system-msg">[${time}] ${escapeHtml(message)}</span>`);
+    } else {
+        $msgDiv.html(`
+            <strong class="text-gold">${escapeHtml(sender)}</strong>
+            <span class="text-white-50">${time}</span>
+            <div class="chat-message-body">${escapeHtml(message)}</div>
+        `);
+    }
+    $container.append($msgDiv);
+    $container.scrollTop($container[0].scrollHeight);
+    while ($container.children().length > 100) $container.children().first().remove();
+}
+// 游戏相关函数
+async function initGamePageWithData(data) {
+    resetGameState();
+    gameFirstPlayer = data.first_player;
+    gameRoomInfo = data.room;
+    $("#hand-cards").empty();
+    $("#play-cards-area").empty();
+    syncGamePlayers(data.room);
+    setGameStage("进行中");
+    focusCurrentTurn(data.first_player.id, data.first_player.name, data.first_player.id === myPlayerID, { canPass: false });
+    setRecentAction(`发牌完成后由 ${data.first_player.name} 先行动。`);
+    if (data.first_player.id === myPlayerID) {
+        addSystemMsg("[GAME] 轮到您出牌！");
+    } else {
+        addSystemMsg(`[GAME] 先手玩家是 ${data.first_player.name}，请等待对方出牌`);
+    }
+    await animateCardsIntoHand(data.hand, { staggerMs: 85, durationMs: 340, highlight: true });
+    setGamePaused(Boolean(data.room?.paused), data.room?.pause_reason, data.room);
+}
+function togglePlayButton(disabled) {
+    desiredPlayDisabled = disabled;
+    applyActionButtons();
+}
+function togglePassButton(disabled) {
+    desiredPassDisabled = disabled;
+    applyActionButtons();
+}
+function handlePlayButtonClick() {
+    if (selectedCards.length === 0) return { success: false, msg: "没有选中卡牌" };
+    const cardsToPlay = selectedCards.map(card => ({ index: hands.indexOf(card), form: card.form }));
+    socket.emit("play_cards", cardsToPlay);
+    return { success: true, msg: `尝试出牌: ${cardsToPlay.map(c=>c.form).join(", ")}`, data: cardsToPlay };
+}
+async function playSelectedCards() {
+    const cardsToPlay = [...selectedCards];
+    const sourceElements = cardsToPlay.map(card => card.$element);
+    await animateCardsToPlayArea(
+        cardsToPlay.map(card => ({ suit: card.suit, rank: card.rank, form: card.form })),
+        { source: "self", sourceElements, durationMs: 290, staggerMs: 55 }
+    );
+
+    cardsToPlay.forEach(card => {
+        card.$element.remove();
+        card.$element = null;
+        card.isSelected = false;
+        card.isInHand = false;
+    });
+    hands = hands.filter(card => !cardsToPlay.includes(card));
+    addSystemMsg(`[SYS] 玩家【我】出牌: ${cardsToPlay.map(c=>c.form).join(", ")}`);
+    setRecentAction(`你打出了 ${cardsToPlay.map(c => c.form).join("、")}`);
+    selectedCards = [];
+    selectedCardsInfo = [];
+    updateHandCount();
+}
+function updateSelectedCards() {
+    selectedCards = hands.filter(card => card.isSelected);
+    selectedCardsInfo = selectedCards.map(card => card.form);
+    if (selectedCardsInfo.length) addSystemMsg(`[SYS] 已选中卡牌 ${selectedCardsInfo.join(", ")}`);
+}
+function clearSelectedCards() {
+    hands.forEach(card => { card.isSelected = false; if (card.$element) card.$element.removeClass("selected-card"); });
+    selectedCards = [];
+    selectedCardsInfo = [];
+    addSystemMsg("[SYS] 已清空选中卡牌");
+}
+function updateHandCount() { $(".hand-area h5").text(`你的手牌 (${hands.length}张)`); }
+async function displayOpponentCards(cards) {
+    await animateCardsToPlayArea(cards, { source: "opponent", durationMs: 320, staggerMs: 70 });
+}
+function renderCardsOnTable(cards) {
+    const $area = $("#play-cards-area");
+    if (!$area.length) return;
+    $area.empty();
+    (cards || []).forEach(card => {
+        $area.append($(buildCardHtml(card, "played-card")).css({ visibility: "visible", opacity: 1 }));
+    });
+}
+function renderHandFromSnapshot(cards) {
+    $("#hand-cards").empty();
+    hands = [];
+    (cards || []).forEach(cardData => {
+        const card = new Card(cardData.suit, cardData.rank);
+        card.render();
+        hands.push(card);
+    });
+    updateHandCount();
+}
+function restoreGamePageWithData(data) {
+    resetGameState();
+    currentRoom = data.room?.room_id || currentRoom;
+    gameRoomInfo = data.room || null;
+    syncGamePlayers(data.room);
+    renderHandFromSnapshot(data.hand || []);
+    renderCardsOnTable(data.table_cards || []);
+    setGameStage(data.paused ? "暂停中" : "进行中");
+    if (data.current_player) {
+        focusCurrentTurn(
+            data.current_player.id,
+            data.current_player.name,
+            data.current_player.id === myPlayerID,
+            { canPass: Boolean(data.can_pass) }
+        );
+    } else {
+        togglePlayButton(true);
+        togglePassButton(true);
+        setTurnStatus("等待牌桌恢复", "系统正在同步当前牌局状态。", "is-waiting");
+    }
+    setRecentAction("已恢复到原来的牌桌状态。");
+    setGamePaused(Boolean(data.paused), data.pause_reason, data.room);
+}
+// 昵称修改
+function showEditNameModal() {
+    const modal = new bootstrap.Modal(document.getElementById("editNameModal"));
+    $("#newNameInput").val(myPlayerName);
+    modal.show();
+}
+function saveName() {
+    const newName = $("#newNameInput").val().trim();
+    if (!newName || newName === myPlayerName) {
+        $("#editNameModal").modal("hide");
+        return;
+    }
+    const oldName = myPlayerName;
+    myPlayerName = newName;
+    localStorage.setItem("player_name", myPlayerName);
+    localStorage.setItem("player_name_customized", "1");
+    $("#player-name-text").text(myPlayerName);
+    $("#profileNickname").text(myPlayerName);
+    socket.emit("change_player_name", newName);
+    addSystemMsg(`[SYS] 成功更名为 "${myPlayerName}"`);
+    $("#editNameModal").modal("hide");
+}
+// 事件绑定
+$(document).ready(function() {
+    soloWaitModal = new bootstrap.Modal(document.getElementById("soloWaitModal"));
+    $("#soloWaitContinueBtn").on("click", () => {
+        singleOnlinePromptDismissed = true;
+        hideSoloWaitModal();
+        addSystemMsg("[SYS] 继续等待其他玩家重连。");
+    });
+    $("#soloWaitExitBtn").on("click", () => {
+        singleOnlinePromptDismissed = false;
+        hideSoloWaitModal();
+        if (requireSocket("退出当前牌局")) {
+            socket.emit("leave_room");
+        }
+    });
+    $("#soloWaitModal").on("hidden.bs.modal", () => {
+        if (!gameIsPaused) {
+            singleOnlinePromptDismissed = false;
+        }
+    });
+    // 大厅按钮
+    $("#refreshRoomsBtn").on("click", refreshRoomList);
+    $("#confirmCreateRoomBtn").on("click", handleCreateRoom);
+    $("#refreshCoinsBtn").on("click", () => addSystemMsg("[SYS] 金币余额刷新功能暂未开放"));
+    $(".copy-uid-btn").on("click", () => {
+        navigator.clipboard.writeText(myPlayerID);
+        addSystemMsg("[SYS] UID 已复制到剪贴板");
+    });
+    // 房间按钮
+    $("#readyButton").on("click", () => socket.emit("toggle_ready"));
+    $("#startGameButton").on("click", () => socket.emit("start_game"));
+    $("#leaveRoomButton").on("click", leaveRoom);
+    $("#sendChatBtn").on("click", sendChatMessage);
+    $("#clearChatBtn").on("click", clearChat);
+    $("#chatInput").on("keypress", (e) => { if (e.which === 13) sendChatMessage(); });
+    // 游戏按钮
+    $("#play-button").on("click", function() {
+        const result = handlePlayButtonClick();
+        if (!result.success) addSystemMsg(`[ERROR] ${result.msg}`);
+        log(result.success ? SUCCESS : ERROR, result.msg);
+    });
+    $("#pass-button").on("click", function() {
+        addSystemMsg("[SYS] 玩家选择过牌");
+        clearSelectedCards();
+        socket.emit("pass_turn");
+    });
+    $("#soloWaitContinueBtn").on("click", function() {
+        singleOnlinePromptDismissed = true;
+        hideSoloWaitModal();
+        addSystemMsg("[SYS] 你选择继续等待其他玩家重连。");
+    });
+    $("#soloWaitExitBtn").on("click", function() {
+        hideSoloWaitModal();
+        if (!requireSocket("退出当前牌局")) return;
+        socket.emit("leave_room");
+    });
+    // 昵称保存
+    $("#saveNameBtn").on("click", saveName);
+    // 点击品牌返回大厅
+    $("#navbar-brand").on("click", function(e) {
+        e.preventDefault();
+        if (currentRoom && !$("#lobbyView").hasClass("active")) {
+            const prompt = $("#gameView").hasClass("active")
+                ? "游戏进行中，离开房间会直接结束当前对局，确定吗？"
+                : "确定离开当前房间并返回大厅吗？";
+            if (confirm(prompt)) {
+                socket.emit("leave_room");
+            }
+        } else {
+            showView("lobbyView");
+            socket.emit("get_rooms");
+        }
+    });
+    // 初始显示大厅
+    showView("lobbyView");
+    try {
+        initSocket();
+    } catch (error) {
+        console.error("Socket 初始化失败", error);
+        updateConnectionStatus(false, error.message || "初始化失败");
+        addSystemMsg(`[ERROR] 页面初始化失败：${error.message || "请刷新页面重试"}`);
+    }
+});
+window.showEditNameModal = showEditNameModal;
+window.saveName = saveName;
+</script>
+</body>
+</html>
